@@ -1,0 +1,73 @@
+import { useMemo, useState } from 'react'
+import { SimulationProvider, useSim } from './app/SimulationProvider'
+import { useMockEngine } from './app/useMockEngine'
+import { FeedView } from './views/FeedView'
+import { ReplayView } from './views/ReplayView'
+import { WorkbenchView } from './views/WorkbenchView'
+import { WorldView } from './views/WorldView'
+
+type ViewKey = 'workbench' | 'world' | 'feed' | 'replay'
+
+function Shell() {
+  useMockEngine()
+  const sim = useSim()
+
+  const [active, setActive] = useState<ViewKey>('world')
+
+  const status = useMemo(() => {
+    const run = sim.state.isRunning ? 'RUNNING' : 'PAUSED'
+    return `${run} · tick ${sim.state.tick} · x${sim.state.speed.toFixed(1)}`
+  }, [sim.state.isRunning, sim.state.speed, sim.state.tick])
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="topbar__row">
+          <div className="brand">
+            <div className="brand__title">SocSim Lab (Interactive Demo)</div>
+            <div className="brand__subtitle">
+              百万量级前端交互样例：多级缩放 · 流式日志 · 干预 · 时间轴回放（Mock 数据）
+            </div>
+          </div>
+
+          <div className="status">
+            <span className={`pill ${sim.state.isRunning ? 'pill--ok' : 'pill--warn'}`}>{status}</span>
+            <button className="btn" onClick={() => sim.actions.toggleRun()}>
+              {sim.state.isRunning ? 'Pause' : 'Run'}
+            </button>
+          </div>
+        </div>
+
+        <nav className="tabs">
+          <button className={`tab ${active === 'workbench' ? 'tab--active' : ''}`} onClick={() => setActive('workbench')}>
+            Workbench 工作台
+          </button>
+          <button className={`tab ${active === 'world' ? 'tab--active' : ''}`} onClick={() => setActive('world')}>
+            World 世界视图
+          </button>
+          <button className={`tab ${active === 'feed' ? 'tab--active' : ''}`} onClick={() => setActive('feed')}>
+            Feed 信息流
+          </button>
+          <button className={`tab ${active === 'replay' ? 'tab--active' : ''}`} onClick={() => setActive('replay')}>
+            Replay 回放
+          </button>
+        </nav>
+      </header>
+
+      <main className="content">
+        {active === 'workbench' && <WorkbenchView />}
+        {active === 'world' && <WorldView />}
+        {active === 'feed' && <FeedView />}
+        {active === 'replay' && <ReplayView />}
+      </main>
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <SimulationProvider>
+      <Shell />
+    </SimulationProvider>
+  )
+}

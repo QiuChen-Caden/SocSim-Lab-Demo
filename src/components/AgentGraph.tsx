@@ -7,6 +7,8 @@ type AgentGraphProps = {
   focusId?: number | null
   onSelectAgent?: (agentId: number) => void
   height?: number
+  canvasScale?: number
+  onCanvasScaleChange?: (scale: number) => void
 }
 
 type Size = { w: number; h: number }
@@ -19,12 +21,13 @@ function colorForGroup(group: string) {
   return GROUP_PALETTE[acc % GROUP_PALETTE.length]
 }
 
-export function AgentGraphCanvas({ graph, focusId, onSelectAgent, height }: AgentGraphProps) {
+export function AgentGraphCanvas({ graph, focusId, onSelectAgent, height, canvasScale = 1.0, onCanvasScaleChange }: AgentGraphProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [size, setSize] = useState<Size>({ w: 0, h: 0 })
   const hoverRef = useRef<number | null>(null)
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null)
+  const [localScale, setLocalScale] = useState(canvasScale)
 
   const indexById = useMemo(() => {
     const m = new Map<number, number>()
@@ -72,7 +75,7 @@ export function AgentGraphCanvas({ graph, focusId, onSelectAgent, height }: Agen
       const gi = groupIndex.get(node.group) ?? 0
       const t = (gi + 0.5) / Math.max(1, groups.length)
       const angle = t * Math.PI * 2 + (hash01(node.id * 13.7) - 0.5) * 0.55
-      const r = 0.32 + (hash01(node.id * 3.1) - 0.5) * 0.08
+      const r = 0.18 + (hash01(node.id * 3.1) - 0.5) * 0.10
       pos[i * 2] = Math.cos(angle) * r
       pos[i * 2 + 1] = Math.sin(angle) * r
       vel[i * 2] = 0
@@ -110,7 +113,7 @@ export function AgentGraphCanvas({ graph, focusId, onSelectAgent, height }: Agen
     const h = size.h
     const cx = w / 2
     const cy = h / 2
-    const scale = Math.min(w, h) * 0.44
+    const scale = Math.min(w, h) * 0.44 * localScale
 
     const edgesIdx = graph.edges
       .map((e) => {
@@ -128,11 +131,11 @@ export function AgentGraphCanvas({ graph, focusId, onSelectAgent, height }: Agen
       const pos = sim.pos
       const vel = sim.vel
 
-      const repulse = n <= 220 ? 0.0024 : 0.0016
-      const springK = 0.013
-      const springLen = 0.18
-      const centerK = 0.012
-      const damp = 0.84
+      const repulse = n <= 220 ? 0.0035 : 0.0025
+      const springK = 0.008
+      const springLen = 0.26
+      const centerK = 0.006
+      const damp = 0.82
 
       if (sim.iterationsLeft > 0) {
         // repulsion
@@ -186,8 +189,8 @@ export function AgentGraphCanvas({ graph, focusId, onSelectAgent, height }: Agen
           pos[ix] += vel[ix]
           pos[ix + 1] += vel[ix + 1]
 
-          pos[ix] = clamp(pos[ix], -0.98, 0.98)
-          pos[ix + 1] = clamp(pos[ix + 1], -0.98, 0.98)
+          pos[ix] = clamp(pos[ix], -0.95, 0.95)
+          pos[ix + 1] = clamp(pos[ix + 1], -0.95, 0.95)
         }
 
         sim.iterationsLeft -= 1
@@ -210,12 +213,24 @@ export function AgentGraphCanvas({ graph, focusId, onSelectAgent, height }: Agen
         const bx = cx + pos[ib] * scale
         const by = cy + pos[ib + 1] * scale
 
-        const alpha = e.kind === 'follow' ? 0.45 : e.kind === 'group' ? 0.34 : 0.26
+        const alpha = e.kind === 'follow' ? 0.35 : e.kind === 'group' ? 0.25 : 0.18
         ctx.strokeStyle = `rgba(231,236,255,${alpha})`
-        ctx.lineWidth = e.kind === 'follow' ? 1.6 : 1
+        ctx.lineWidth = e.kind === 'follow' ? 1.4 : 0.9
         ctx.beginPath()
+
+        // Use quadratic curve for Obsidian-like curved edges
+        const midX = (ax + bx) / 2
+        const midY = (ay + by) / 2
+        // Add slight curve offset based on direction
+        const dx = bx - ax
+        const dy = by - ay
+        const offsetX = -dy * 0.15
+        const offsetY = dx * 0.15
+        const ctrlX = midX + offsetX
+        const ctrlY = midY + offsetY
+
         ctx.moveTo(ax, ay)
-        ctx.lineTo(bx, by)
+        ctx.quadraticCurveTo(ctrlX, ctrlY, bx, by)
         ctx.stroke()
       }
 
@@ -254,7 +269,7 @@ export function AgentGraphCanvas({ graph, focusId, onSelectAgent, height }: Agen
       disposed = true
       if (rafId) window.cancelAnimationFrame(rafId)
     }
-  }, [focusId, graph.edges, graph.nodes, indexById, size.h, size.w])
+  }, [focusId, graph.edges, graph.nodes, indexById, size.h, size.w, localScale])
 
   const hitTest = (clientX: number, clientY: number) => {
     const host = hostRef.current
@@ -270,7 +285,7 @@ export function AgentGraphCanvas({ graph, focusId, onSelectAgent, height }: Agen
     const h = Math.max(1, rect.height)
     const cx = w / 2
     const cy = h / 2
-    const scale = Math.min(w, h) * 0.44
+    const scale = Math.min(w, h) * 0.44 * localScale
 
     let best: { idx: number; d2: number; sx: number; sy: number } | null = null
     for (let i = 0; i < graph.nodes.length; i++) {
@@ -354,10 +369,10 @@ export function AgentGraphCanvas({ graph, focusId, onSelectAgent, height }: Agen
           const h = Math.max(1, rect.height)
           const cx = w / 2
           const cy = h / 2
-          const scale = Math.min(w, h) * 0.44
+          const scale = Math.min(w, h) * 0.44 * localScale
 
-          const nx = clamp((px - cx) / scale, -0.98, 0.98)
-          const ny = clamp((py - cy) / scale, -0.98, 0.98)
+          const nx = clamp((px - cx) / scale, -0.95, 0.95)
+          const ny = clamp((py - cy) / scale, -0.95, 0.95)
 
           const i = sim.draggingIdx
           sim.pos[i * 2] = nx
@@ -371,6 +386,37 @@ export function AgentGraphCanvas({ graph, focusId, onSelectAgent, height }: Agen
           {tip.text}
         </div>
       )}
+
+      <div style={{
+        position: 'absolute',
+        bottom: 8,
+        left: 8,
+        right: 8,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '6px 10px',
+        background: 'rgba(11, 16, 32, 0.85)',
+        border: '1px solid rgba(255, 255, 255, 0.1)',
+        borderRadius: '10px',
+        fontSize: 12,
+      }}>
+        <span className="muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>Zoom 缩放</span>
+        <input
+          type="range"
+          min={0.5}
+          max={2.0}
+          step={0.05}
+          value={localScale}
+          onChange={(e) => {
+            const newScale = Number(e.target.value)
+            setLocalScale(newScale)
+            if (onCanvasScaleChange) onCanvasScaleChange(newScale)
+          }}
+          style={{ flex: 1, minWidth: 60 }}
+        />
+        <span className="pill" style={{ fontSize: 11 }}>{localScale.toFixed(2)}x</span>
+      </div>
     </div>
   )
 }

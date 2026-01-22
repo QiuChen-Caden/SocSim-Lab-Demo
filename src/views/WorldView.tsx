@@ -24,7 +24,7 @@ export function WorldView() {
   }, [agent, sim.state.groups])
 
   const agentGraph = useMemo(() => {
-    const maxNodes = 140
+    const maxNodes = 250
     const sampleAgents = sim.state.config.sampleAgents
     const seed = sim.state.config.seed
     const focusId = selected ?? 42
@@ -228,7 +228,12 @@ export function WorldView() {
             <div className="muted">点击世界中的实体，或在下方输入 agentId 进行选择。Click an entity in the world or enter agentId below to select.</div>
           ) : (
             <>
-              <div className="kv" style={{ marginBottom: 10 }}>
+              <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
+                <div className="panel__hd">
+                  <div className="panel__title">Agent Profile 智能体画像</div>
+                </div>
+                <div className="panel__bd" style={{ paddingTop: 0 }}>
+                  <div className="kv" style={{ marginBottom: 0 }}>
                 <div className="kv__k">name</div>
                 <div>{agent.profile.name}</div>
                 <div className="kv__k">group</div>
@@ -255,6 +260,8 @@ export function WorldView() {
                 <div>{agent.state.resources}</div>
                 <div className="kv__k">last action</div>
                 <div>{agent.state.lastAction}</div>
+              </div>
+                </div>
               </div>
 
               <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>

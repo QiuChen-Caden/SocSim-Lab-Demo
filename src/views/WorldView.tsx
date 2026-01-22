@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useSim } from '../app/SimulationProvider'
+import { buildEgoAgentGraph, buildSampleAgentGraph } from '../app/agentGraph'
 import { clamp } from '../app/util'
+import { AgentGraphCanvas } from '../components/AgentGraph'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { PixiWorld } from '../components/PixiWorld'
 
@@ -11,8 +13,26 @@ export function WorldView() {
   const [search, setSearch] = useState(selected?.toString() ?? '42')
   const [pixiKey, setPixiKey] = useState(0)
   const [zoomLevel, setZoomLevel] = useState(0.35)
+  const [graphOpen, setGraphOpen] = useState(false)
+  const [graphMode, setGraphMode] = useState<'ego' | 'sample'>('ego')
 
   const alerts = useMemo(() => sim.state.events.filter((e) => e.type === 'alert').slice(-3).reverse(), [sim.state.events])
+
+  const groupProfile = useMemo(() => {
+    if (!agent) return null
+    return sim.state.groups[agent.profile.group] ?? null
+  }, [agent, sim.state.groups])
+
+  const agentGraph = useMemo(() => {
+    const maxNodes = 140
+    const sampleAgents = sim.state.config.sampleAgents
+    const seed = sim.state.config.seed
+    const focusId = selected ?? 42
+
+    return graphMode === 'ego'
+      ? buildEgoAgentGraph({ seed, focusId, sampleAgents, maxNodes })
+      : buildSampleAgentGraph({ seed, sampleAgents, maxNodes, ensureId: focusId })
+  }, [graphMode, selected, sim.state.config.sampleAgents, sim.state.config.seed])
 
   return (
     <div className="split">
@@ -43,6 +63,25 @@ export function WorldView() {
             </ErrorBoundary>
           </div>
         </div>
+
+        {graphOpen && (
+          <div className="panel">
+            <div className="panel__hd">
+              <div className="panel__title">Agent Graph 图谱（demo）</div>
+              <span className="pill">mode: {graphMode}</span>
+            </div>
+            <div className="panel__bd" style={{ padding: 10 }}>
+              <AgentGraphCanvas
+                graph={agentGraph}
+                focusId={selected ?? 42}
+                onSelectAgent={(id) => sim.actions.selectAgent(id)}
+              />
+              <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>
+                click node to select · 说明：图谱为演示用，从采样中抽取最多 140 个节点，并生成确定性的 mock 连接。
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="panel">
           <div className="panel__hd">
@@ -110,6 +149,20 @@ export function WorldView() {
           <div className="row">
             {alerts.length > 0 && <span className="pill pill--danger">alerts 警告: {alerts.length}</span>}
             {selected != null && <span className="pill">agent 智能体_{selected}</span>}
+            <button className={`btn ${graphOpen ? 'btn--primary' : ''}`} onClick={() => setGraphOpen((v) => !v)}>
+              {graphOpen ? 'Close 关闭' : 'Graph 图谱'}
+            </button>
+            {graphOpen && (
+              <select
+                className="select"
+                style={{ width: 160 }}
+                value={graphMode}
+                onChange={(e) => setGraphMode(e.target.value === 'sample' ? 'sample' : 'ego')}
+              >
+                <option value="ego">ego network</option>
+                <option value="sample">sample graph</option>
+              </select>
+            )}
           </div>
         </div>
 
@@ -180,6 +233,20 @@ export function WorldView() {
                 <div>{agent.profile.name}</div>
                 <div className="kv__k">group</div>
                 <div>{agent.profile.group}</div>
+                <div className="kv__k">stratum</div>
+                <div>{agent.profile.social.stratum}</div>
+                <div className="kv__k">occupation</div>
+                <div>{agent.profile.social.occupation}</div>
+                <div className="kv__k">education</div>
+                <div>{agent.profile.social.education}</div>
+                <div className="kv__k">age</div>
+                <div>{agent.profile.social.age}</div>
+                <div className="kv__k">location</div>
+                <div>{agent.profile.social.location}</div>
+                <div className="kv__k">network</div>
+                <div>{agent.profile.social.networkSize}</div>
+                <div className="kv__k">influence</div>
+                <div>{agent.profile.social.influence.toFixed(2)}</div>
                 <div className="kv__k">mood</div>
                 <div>{agent.state.mood.toFixed(2)}</div>
                 <div className="kv__k">stance</div>
@@ -189,6 +256,85 @@ export function WorldView() {
                 <div className="kv__k">last action</div>
                 <div>{agent.state.lastAction}</div>
               </div>
+
+              <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
+                <div className="panel__hd">
+                  <div className="panel__title">Cognitive Profile 认知画像</div>
+                  <span className="pill">{agent.profile.cognitive.archetype}</span>
+                </div>
+                <div className="panel__bd">
+                  <div className="muted" style={{ marginBottom: 8 }}>
+                    Summary 摘要
+                  </div>
+                  <div style={{ whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.35 }}>{agent.profile.cognitive.summary}</div>
+
+                  {agent.profile.cognitive.biases.length > 0 && (
+                    <>
+                      <div className="muted" style={{ margin: '10px 0 6px' }}>
+                        Biases 偏差（mock）
+                      </div>
+                      {agent.profile.cognitive.biases.map((b) => (
+                        <div key={b} className="logline logline--info" style={{ marginBottom: 6 }}>
+                          {b}
+                        </div>
+                      ))}
+                    </>
+                  )}
+
+                  <div className="muted" style={{ margin: '10px 0 6px' }}>
+                    Traits 维度（0..1）
+                  </div>
+                  {(
+                    [
+                      ['analytical', agent.profile.cognitive.traits.analytical],
+                      ['openness', agent.profile.cognitive.traits.openness],
+                      ['conformity', agent.profile.cognitive.traits.conformity],
+                      ['risk', agent.profile.cognitive.traits.riskTolerance],
+                      ['trust', agent.profile.cognitive.traits.socialTrust],
+                      ['empathy', agent.profile.cognitive.traits.empathy],
+                      ['attention', agent.profile.cognitive.traits.attention],
+                      ['planning', agent.profile.cognitive.traits.longTermPlanning],
+                      ['media literacy', agent.profile.cognitive.traits.mediaLiteracy],
+                    ] as const
+                  ).map(([k, v]) => (
+                    <div key={k} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 44px', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {k}
+                      </div>
+                      <div className="bar">
+                        <div style={{ width: `${Math.round(clamp(v, 0, 1) * 100)}%` }} />
+                      </div>
+                      <div className="muted" style={{ fontSize: 12, textAlign: 'right' }}>
+                        {v.toFixed(2)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {groupProfile && (
+                <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
+                  <div className="panel__hd">
+                    <div className="panel__title">Group Profile 群体画像</div>
+                    <span className="pill">{groupProfile.label}</span>
+                  </div>
+                  <div className="panel__bd">
+                    <div className="kv" style={{ marginBottom: 8 }}>
+                      <div className="kv__k">dominant stratum</div>
+                      <div>{groupProfile.dominantStratum}</div>
+                      <div className="kv__k">cohesion</div>
+                      <div>{groupProfile.cohesion.toFixed(2)}</div>
+                      <div className="kv__k">polarization</div>
+                      <div>{groupProfile.polarization.toFixed(2)}</div>
+                      <div className="kv__k">trust climate</div>
+                      <div>{groupProfile.trustClimate.toFixed(2)}</div>
+                    </div>
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      {groupProfile.normSummary}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="row" style={{ marginBottom: 10 }}>
                 <button

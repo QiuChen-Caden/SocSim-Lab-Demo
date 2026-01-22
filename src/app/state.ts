@@ -1,5 +1,6 @@
 import type { AgentState, SimulationState, TimelineEvent } from './types'
-import { agentGroup, agentName, clamp, hash01, id } from './util'
+import { makeAgentProfile, makeGroupProfiles } from './persona'
+import { clamp, hash01, id } from './util'
 
 export type Action =
   | { type: 'toggle_run' }
@@ -12,6 +13,7 @@ export type Action =
   | { type: 'apply_intervention'; tick: number; command: string; targetAgentId?: number }
   | { type: 'set_config'; patch: Partial<SimulationState['config']> }
   | { type: 'mutate_agent_state'; agentId: number; patch: Partial<AgentState> }
+  | { type: 'regenerate_personas' }
 
 const MAX_LOGS = 450
 const MAX_EVENTS = 350
@@ -49,11 +51,12 @@ function makeEvidence(agentId: number, tick: number) {
 export function initialState(): SimulationState {
   const seed = 20260121
   const agentCount = 1_000_000
+  const groups = makeGroupProfiles(seed)
   const initialAgents: SimulationState['agents'] = {}
 
   for (const agentId of [1, 7, 42]) {
     initialAgents[agentId] = {
-      profile: { id: agentId, name: agentName(agentId), group: agentGroup(agentId) },
+      profile: makeAgentProfile(seed, agentId, groups),
       state: {
         mood: clamp(hash01(seed + agentId * 3) * 2 - 1, -1, 1),
         stance: clamp(hash01(seed + agentId * 5) * 2 - 1, -1, 1),
@@ -80,6 +83,7 @@ export function initialState(): SimulationState {
     speed: 1,
     selectedAgentId: 42,
     agents: initialAgents,
+    groups,
     logs: [
       {
         id: id('log'),
@@ -103,7 +107,7 @@ function ensureAgent(state: SimulationState, agentId: number): SimulationState {
     agents: {
       ...state.agents,
       [agentId]: {
-        profile: { id: agentId, name: agentName(agentId), group: agentGroup(agentId) },
+        profile: makeAgentProfile(state.config.seed, agentId, state.groups),
         state: {
           mood: clamp(hash01(seed + agentId * 3) * 2 - 1, -1, 1),
           stance: clamp(hash01(seed + agentId * 5) * 2 - 1, -1, 1),
@@ -185,8 +189,21 @@ export function reducer(state: SimulationState, action: Action): SimulationState
         interventions: nextInterventions.slice(Math.max(0, nextInterventions.length - MAX_INTERVENTIONS)),
       }
     }
-    case 'set_config':
-      return { ...state, config: { ...state.config, ...action.patch } }
+    case 'set_config': {
+      const nextConfig = { ...state.config, ...action.patch }
+      if (action.patch.seed != null && action.patch.seed !== state.config.seed) {
+        const seed = nextConfig.seed
+        const groups = makeGroupProfiles(seed)
+        const nextAgents: SimulationState['agents'] = {}
+        for (const k of Object.keys(state.agents)) {
+          const agentId = Number(k)
+          const curr = state.agents[agentId]
+          nextAgents[agentId] = { ...curr, profile: makeAgentProfile(seed, agentId, groups) }
+        }
+        return { ...state, config: nextConfig, groups, agents: nextAgents }
+      }
+      return { ...state, config: nextConfig }
+    }
     case 'mutate_agent_state': {
       const s2 = ensureAgent(state, action.agentId)
       const curr = s2.agents[action.agentId]
@@ -200,6 +217,17 @@ export function reducer(state: SimulationState, action: Action): SimulationState
           },
         },
       }
+    }
+    case 'regenerate_personas': {
+      const seed = state.config.seed
+      const groups = makeGroupProfiles(seed)
+      const nextAgents: SimulationState['agents'] = {}
+      for (const k of Object.keys(state.agents)) {
+        const agentId = Number(k)
+        const curr = state.agents[agentId]
+        nextAgents[agentId] = { ...curr, profile: makeAgentProfile(seed, agentId, groups) }
+      }
+      return { ...state, groups, agents: nextAgents }
     }
     default:
       return state

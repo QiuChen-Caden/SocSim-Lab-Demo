@@ -18,6 +18,7 @@ type SimActions = {
   applyIntervention: (command: string, targetAgentId?: number) => void
   setConfig: (patch: Partial<SimulationState['config']>) => void
   patchAgent: (agentId: number, patch: Partial<AgentState>) => void
+  regeneratePersonas: () => void
 }
 
 type SimContextValue = {
@@ -51,6 +52,7 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'apply_intervention', tick: state.tick, command, targetAgentId }),
       setConfig: (patch) => dispatch({ type: 'set_config', patch }),
       patchAgent: (agentId, patch) => dispatch({ type: 'mutate_agent_state', agentId, patch }),
+      regeneratePersonas: () => dispatch({ type: 'regenerate_personas' }),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.tick])

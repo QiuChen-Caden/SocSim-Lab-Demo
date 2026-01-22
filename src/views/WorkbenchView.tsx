@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSim } from '../app/SimulationProvider'
+import { clamp } from '../app/util'
 
 type StepKey = 1 | 2 | 3 | 4
 
@@ -37,8 +38,8 @@ export function WorkbenchView() {
 
         <div className="panel__bd">
           {step === 1 && (
-            <div className="row" style={{ alignItems: 'stretch' }}>
-              <div style={{ flex: 1 }}>
+            <div className="workbench-design">
+              <div className="workbench-design__left">
                 <div className="muted" style={{ marginBottom: 8 }}>
                   Scenario / constraints 场景/约束（示例文本，后续可替换为结构化编辑器）
                 </div>
@@ -48,13 +49,16 @@ export function WorkbenchView() {
                   onChange={(e) => sim.actions.setConfig({ scenarioText: e.target.value })}
                 />
               </div>
-              <div style={{ width: 360 }}>
+              <div className="workbench-design__right">
                 <div className="panel" style={{ boxShadow: 'none' }}>
                   <div className="panel__hd">
                     <div className="panel__title">Config 配置</div>
                   </div>
                   <div className="panel__bd">
-                    <div className="kv">
+                    <div className="kv kv--wide">
+                      <div className="kv__k">Seed 随机种子</div>
+                      <div className="kv__v">{sim.state.config.seed}</div>
+
                       <div className="kv__k">Agent Count 智能体数量</div>
                       <div className="kv__v">{sim.state.config.agentCount.toLocaleString()}</div>
 
@@ -66,6 +70,15 @@ export function WorkbenchView() {
 
                       <div className="kv__k">Viewport Mode 视口模式</div>
                       <div className="kv__v">{sim.state.config.viewportMode}</div>
+                    </div>
+                    <div style={{ marginTop: 10 }}>
+                      <label className="muted">seed</label>
+                      <input
+                        className="input"
+                        type="number"
+                        value={sim.state.config.seed}
+                        onChange={(e) => sim.actions.setConfig({ seed: clamp(Number(e.target.value || 0), 0, 9_999_999_999) })}
+                      />
                     </div>
                     <div style={{ marginTop: 10 }}>
                       <label className="muted">ticks/sec</label>
@@ -100,6 +113,42 @@ export function WorkbenchView() {
                         onChange={(e) => sim.actions.setConfig({ sampleAgents: Number(e.target.value) })}
                       />
                     </div>
+                    <div className="row" style={{ marginTop: 10, justifyContent: 'space-between' }}>
+                      <button
+                        className="btn btn--primary"
+                        onClick={() => {
+                          sim.actions.regeneratePersonas()
+                          sim.actions.pushEvent({ tick: sim.state.tick, type: 'intervention', title: 'Regenerate personas (mock)' })
+                          sim.actions.logInfo('(user) regenerate personas (mock)')
+                        }}
+                      >
+                        Regenerate Personas
+                      </button>
+                      <span className="pill">个人/群体 · 认知画像</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="panel" style={{ boxShadow: 'none', marginTop: 12 }}>
+                  <div className="panel__hd">
+                    <div className="panel__title">Group Personas 群体画像（mock）</div>
+                    <span className="pill">{Object.keys(sim.state.groups).length} groups</span>
+                  </div>
+                  <div className="panel__bd">
+                    {Object.values(sim.state.groups).map((g) => (
+                      <div key={g.key} className="logline logline--info" style={{ marginBottom: 10 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                          <div style={{ fontWeight: 700 }}>{g.key}</div>
+                          <div className="muted" style={{ fontSize: 12 }}>
+                            {g.dominantStratum}
+                          </div>
+                        </div>
+                        <div style={{ marginTop: 4, fontSize: 12 }}>{g.label}</div>
+                        <div className="muted" style={{ marginTop: 4, fontSize: 12 }}>
+                          {g.normSummary}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>

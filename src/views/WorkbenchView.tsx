@@ -3,10 +3,12 @@ import { useSim } from '../app/SimulationProvider'
 import { clamp } from '../app/util'
 
 type StepKey = 1 | 2 | 3 | 4
+type DesignTabKey = 'config' | 'pipeline' | 'groups'
 
 export function WorkbenchView() {
   const sim = useSim()
   const [step, setStep] = useState<StepKey>(2)
+  const [designTab, setDesignTab] = useState<DesignTabKey>('pipeline')
 
   const stepTitle = useMemo(() => {
     if (step === 1) return 'Design 设计'
@@ -52,103 +54,203 @@ export function WorkbenchView() {
               <div className="workbench-design__right">
                 <div className="panel" style={{ boxShadow: 'none' }}>
                   <div className="panel__hd">
-                    <div className="panel__title">Config 配置</div>
-                  </div>
-                  <div className="panel__bd">
-                    <div className="kv kv--wide">
-                      <div className="kv__k">Seed 随机种子</div>
-                      <div className="kv__v">{sim.state.config.seed}</div>
-
-                      <div className="kv__k">Agent Count 智能体数量</div>
-                      <div className="kv__v">{sim.state.config.agentCount.toLocaleString()}</div>
-
-                      <div className="kv__k">World Size 世界大小</div>
-                      <div className="kv__v">{sim.state.config.worldSize}px</div>
-
-                      <div className="kv__k">Ticks/sec 时间步/秒</div>
-                      <div className="kv__v">{sim.state.config.ticksPerSecond}</div>
-
-                      <div className="kv__k">Viewport Mode 视口模式</div>
-                      <div className="kv__v">{sim.state.config.viewportMode}</div>
-                    </div>
-                    <div style={{ marginTop: 10 }}>
-                      <label className="muted">seed</label>
-                      <input
-                        className="input"
-                        type="number"
-                        value={sim.state.config.seed}
-                        onChange={(e) => sim.actions.setConfig({ seed: clamp(Number(e.target.value || 0), 0, 9_999_999_999) })}
-                      />
-                    </div>
-                    <div style={{ marginTop: 10 }}>
-                      <label className="muted">ticks/sec</label>
-                      <input
-                        className="input"
-                        type="number"
-                        min={1}
-                        max={60}
-                        value={sim.state.config.ticksPerSecond}
-                        onChange={(e) => sim.actions.setConfig({ ticksPerSecond: Number(e.target.value) })}
-                      />
-                    </div>
-                    <div style={{ marginTop: 10 }}>
-                      <label className="muted">world size</label>
-                      <input
-                        className="input"
-                        type="number"
-                        min={2000}
-                        max={20000}
-                        value={sim.state.config.worldSize}
-                        onChange={(e) => sim.actions.setConfig({ worldSize: Number(e.target.value) })}
-                      />
-                    </div>
-                    <div style={{ marginTop: 10 }}>
-                      <label className="muted">sample agents (render)</label>
-                      <input
-                        className="input"
-                        type="number"
-                        min={200}
-                        max={50000}
-                        value={sim.state.config.sampleAgents}
-                        onChange={(e) => sim.actions.setConfig({ sampleAgents: Number(e.target.value) })}
-                      />
-                    </div>
-                    <div className="row" style={{ marginTop: 10, justifyContent: 'space-between' }}>
+                    <div className="panel__title">Design Flow 设计流程</div>
+                    <div className="subtabs">
                       <button
-                        className="btn btn--primary"
-                        onClick={() => {
-                          sim.actions.regeneratePersonas()
-                          sim.actions.pushEvent({ tick: sim.state.tick, type: 'intervention', title: 'Regenerate personas (mock)' })
-                          sim.actions.logInfo('(user) regenerate personas (mock)')
-                        }}
+                        className={`subtab ${designTab === 'pipeline' ? 'subtab--active' : ''}`}
+                        onClick={() => setDesignTab('pipeline')}
                       >
-                        Regenerate Personas
+                        Pipeline 流程
                       </button>
-                      <span className="pill">个人/群体 · 认知画像</span>
+                      <button
+                        className={`subtab ${designTab === 'config' ? 'subtab--active' : ''}`}
+                        onClick={() => setDesignTab('config')}
+                      >
+                        Config 配置
+                      </button>
+                      <button
+                        className={`subtab ${designTab === 'groups' ? 'subtab--active' : ''}`}
+                        onClick={() => setDesignTab('groups')}
+                      >
+                        Groups 群体画像
+                      </button>
                     </div>
                   </div>
-                </div>
-
-                <div className="panel" style={{ boxShadow: 'none', marginTop: 12 }}>
-                  <div className="panel__hd">
-                    <div className="panel__title">Group Personas 群体画像（mock）</div>
-                    <span className="pill">{Object.keys(sim.state.groups).length} groups</span>
-                  </div>
                   <div className="panel__bd">
-                    {Object.values(sim.state.groups).map((g) => (
-                      <div key={g.key} className="logline logline--info" style={{ marginBottom: 10 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                          <div style={{ fontWeight: 700 }}>{g.key}</div>
-                          <div className="muted" style={{ fontSize: 12 }}>
-                            {g.dominantStratum}
+                    {designTab === 'pipeline' && (
+                      <>
+                        <div className="muted" style={{ marginBottom: 10 }}>
+                          建议在 Design 中按“导入 → 个人画像 → 分群 → 审阅/冻结版本”推进；当前为 demo 交互壳。
+                        </div>
+
+                        <div className="panel" style={{ boxShadow: 'none', marginBottom: 10 }}>
+                          <div className="panel__hd">
+                            <div className="panel__title">1) Import 导入</div>
+                            <span className="pill">todo</span>
+                          </div>
+                          <div className="panel__bd">
+                            <div className="muted" style={{ fontSize: 12, lineHeight: 1.35 }}>
+                              导入聊天记录/事件流/互动边（推荐含 agentId、时间戳、关系边），作为画像证据与分群特征。
+                            </div>
+                            <div className="row" style={{ marginTop: 10 }}>
+                              <button className="btn" disabled>
+                                Import Chat Logs (todo)
+                              </button>
+                              <span className="pill">evidence 可追溯</span>
+                            </div>
                           </div>
                         </div>
-                        <div style={{ marginTop: 4, fontSize: 12 }}>{g.label}</div>
-                        <div className="muted" style={{ marginTop: 4, fontSize: 12 }}>
-                          {g.normSummary}
+
+                        <div className="panel" style={{ boxShadow: 'none', marginBottom: 10 }}>
+                          <div className="panel__hd">
+                            <div className="panel__title">2) Individual Personas 个人画像</div>
+                            <span className="pill pill--ok">mock</span>
+                          </div>
+                          <div className="panel__bd">
+                            <div className="muted" style={{ fontSize: 12, lineHeight: 1.35 }}>
+                              LLM/规则抽取个人维度：社会层级、职业、兴趣 + 认知画像（性格/偏差/媒介素养等）。
+                            </div>
+                            <div className="row" style={{ marginTop: 10, justifyContent: 'space-between' }}>
+                              <button
+                                className="btn btn--primary"
+                                onClick={() => {
+                                  sim.actions.regeneratePersonas()
+                                  sim.actions.pushEvent({ tick: sim.state.tick, type: 'intervention', title: 'Regenerate personas (mock)' })
+                                  sim.actions.logInfo('(user) regenerate personas (mock)')
+                                }}
+                              >
+                                Regenerate Personas
+                              </button>
+                              <span className="pill">cognitive 认知画像</span>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+
+                        <div className="panel" style={{ boxShadow: 'none', marginBottom: 10 }}>
+                          <div className="panel__hd">
+                            <div className="panel__title">3) Group Builder 分群</div>
+                            <span className="pill pill--ok">mock</span>
+                          </div>
+                          <div className="panel__bd">
+                            <div className="muted" style={{ fontSize: 12, lineHeight: 1.35 }}>
+                              先按硬约束（社会层级/组织/地理）切分，再结合画像/关系图特征做聚类，产出群体规范与叙事。
+                            </div>
+                            <div className="row" style={{ marginTop: 10 }}>
+                              <button className="btn" onClick={() => setDesignTab('groups')}>
+                                View Group Personas →
+                              </button>
+                              <span className="pill">{Object.keys(sim.state.groups).length} groups</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="panel" style={{ boxShadow: 'none' }}>
+                          <div className="panel__hd">
+                            <div className="panel__title">4) Review & Freeze 审阅/冻结</div>
+                            <span className="pill">todo</span>
+                          </div>
+                          <div className="panel__bd">
+                            <div className="muted" style={{ fontSize: 12, lineHeight: 1.35 }}>
+                              审阅代表性 agent 的画像证据，合并/拆分群体，最后冻结为 Scenario 版本快照供 Run/Replay 复用。
+                            </div>
+                            <div className="row" style={{ marginTop: 10 }}>
+                              <button className="btn" disabled>
+                                Freeze as Scenario Version (todo)
+                              </button>
+                              <span className="pill">versioning 版本化</span>
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {designTab === 'config' && (
+                      <>
+                        <div className="kv kv--wide">
+                          <div className="kv__k">Seed 随机种子</div>
+                          <div className="kv__v">{sim.state.config.seed}</div>
+
+                          <div className="kv__k">Agent Count 智能体数量</div>
+                          <div className="kv__v">{sim.state.config.agentCount.toLocaleString()}</div>
+
+                          <div className="kv__k">World Size 世界大小</div>
+                          <div className="kv__v">{sim.state.config.worldSize}px</div>
+
+                          <div className="kv__k">Ticks/sec 时间步/秒</div>
+                          <div className="kv__v">{sim.state.config.ticksPerSecond}</div>
+
+                          <div className="kv__k">Viewport Mode 视口模式</div>
+                          <div className="kv__v">{sim.state.config.viewportMode}</div>
+                        </div>
+                        <div style={{ marginTop: 10 }}>
+                          <label className="muted">seed</label>
+                          <input
+                            className="input"
+                            type="number"
+                            value={sim.state.config.seed}
+                            onChange={(e) => sim.actions.setConfig({ seed: clamp(Number(e.target.value || 0), 0, 9_999_999_999) })}
+                          />
+                        </div>
+                        <div style={{ marginTop: 10 }}>
+                          <label className="muted">ticks/sec</label>
+                          <input
+                            className="input"
+                            type="number"
+                            min={1}
+                            max={60}
+                            value={sim.state.config.ticksPerSecond}
+                            onChange={(e) => sim.actions.setConfig({ ticksPerSecond: Number(e.target.value) })}
+                          />
+                        </div>
+                        <div style={{ marginTop: 10 }}>
+                          <label className="muted">world size</label>
+                          <input
+                            className="input"
+                            type="number"
+                            min={2000}
+                            max={20000}
+                            value={sim.state.config.worldSize}
+                            onChange={(e) => sim.actions.setConfig({ worldSize: Number(e.target.value) })}
+                          />
+                        </div>
+                        <div style={{ marginTop: 10 }}>
+                          <label className="muted">sample agents (render)</label>
+                          <input
+                            className="input"
+                            type="number"
+                            min={200}
+                            max={50000}
+                            value={sim.state.config.sampleAgents}
+                            onChange={(e) => sim.actions.setConfig({ sampleAgents: Number(e.target.value) })}
+                          />
+                        </div>
+                      </>
+                    )}
+
+                    {designTab === 'groups' && (
+                      <>
+                        <div className="row" style={{ marginBottom: 10, justifyContent: 'space-between' }}>
+                          <span className="pill">{Object.keys(sim.state.groups).length} groups</span>
+                          <button className="btn btn--primary" onClick={() => setDesignTab('pipeline')}>
+                            ← Back to Pipeline
+                          </button>
+                        </div>
+                        {Object.values(sim.state.groups).map((g) => (
+                          <div key={g.key} className="logline logline--info" style={{ marginBottom: 10 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                              <div style={{ fontWeight: 700 }}>{g.key}</div>
+                              <div className="muted" style={{ fontSize: 12 }}>
+                                {g.dominantStratum}
+                              </div>
+                            </div>
+                            <div style={{ marginTop: 4, fontSize: 12 }}>{g.label}</div>
+                            <div className="muted" style={{ marginTop: 4, fontSize: 12 }}>
+                              {g.normSummary}
+                            </div>
+                          </div>
+                        ))}
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

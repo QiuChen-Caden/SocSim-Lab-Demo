@@ -105,6 +105,33 @@ body {
   background: rgba(106, 167, 255, 0.12);
 }
 
+.subtabs {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.subtab {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  padding: 6px 9px;
+  border-radius: 999px;
+  font-weight: 650;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.subtab:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.subtab--active {
+  border-color: rgba(106, 167, 255, 0.6);
+  background: rgba(106, 167, 255, 0.12);
+}
+
 .content {
   flex: 1;
   padding: 14px 16px 18px;

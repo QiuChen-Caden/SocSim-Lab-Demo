@@ -160,7 +160,7 @@ body {
 
 .workbench-design {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 3fr 7fr;
   gap: 12px;
   align-items: start;
 }
@@ -168,6 +168,14 @@ body {
 .workbench-design__left,
 .workbench-design__right {
   min-width: 0;
+}
+
+.workbench-single {
+  width: 100%;
+}
+
+.workbench-single > section {
+  width: 100%;
 }
 
 @media (max-width: 1100px) {

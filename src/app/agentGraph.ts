@@ -55,20 +55,20 @@ export function buildEgoAgentGraph(opts: {
   const picked = new Set<number>([focusId])
   const nodes: AgentGraphNode[] = [nodeOf(focusId)]
 
-  const directCount = Math.min(60, maxNodes - 1)
+  const directCount = Math.min(35, maxNodes - 1)
   const direct = pickIdsDeterministic({ seed: opts.seed, base: focusId, count: directCount, maxExclusive, exclude: picked })
   for (const id of direct) nodes.push(nodeOf(id))
 
   // second hop: sprinkle a few neighbors-of-neighbors to make the subgraph less star-like
   const remaining = maxNodes - nodes.length
   if (remaining > 0) {
-    const secondHopSeeds = direct.slice(0, Math.min(direct.length, 30))
+    const secondHopSeeds = direct.slice(0, Math.min(direct.length, 15))
     for (const base of secondHopSeeds) {
       if (nodes.length >= maxNodes) break
       const extra = pickIdsDeterministic({
         seed: opts.seed + 17,
         base,
-        count: 5,
+        count: 2,
         maxExclusive,
         exclude: picked,
       })
@@ -102,14 +102,14 @@ export function buildEgoAgentGraph(opts: {
     const picksSame = pickIdsDeterministic({
       seed: opts.seed + 29,
       base: a,
-      count: Math.min(6, sameGroup.length),
+      count: Math.min(3, sameGroup.length),
       maxExclusive: sameGroup.length,
     }).map((i) => sameGroup[i])
 
     const picksCross = pickIdsDeterministic({
       seed: opts.seed + 41,
       base: a,
-      count: Math.min(3, cross.length),
+      count: Math.min(1, cross.length),
       maxExclusive: cross.length,
     }).map((i) => cross[i])
 
@@ -170,14 +170,14 @@ export function buildSampleAgentGraph(opts: {
     const picksSame = pickIdsDeterministic({
       seed: opts.seed + 101,
       base: a,
-      count: Math.min(6, same.length),
+      count: Math.min(3, same.length),
       maxExclusive: same.length,
     }).map((i) => same[i])
 
     const picksCross = pickIdsDeterministic({
       seed: opts.seed + 131,
       base: a,
-      count: Math.min(3, cross.length),
+      count: Math.min(1, cross.length),
       maxExclusive: cross.length,
     }).map((i) => cross[i])
 

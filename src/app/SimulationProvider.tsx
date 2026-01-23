@@ -19,6 +19,10 @@ type SimActions = {
   setConfig: (patch: Partial<SimulationState['config']>) => void
   patchAgent: (agentId: number, patch: Partial<AgentState>) => void
   regeneratePersonas: () => void
+  createSnapshot: () => void
+  loadSnapshot: (snapshotId: string) => void
+  deleteSnapshot: (snapshotId: string) => void
+  clearSnapshots: () => void
 }
 
 type SimContextValue = {
@@ -53,6 +57,10 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
       setConfig: (patch) => dispatch({ type: 'set_config', patch }),
       patchAgent: (agentId, patch) => dispatch({ type: 'mutate_agent_state', agentId, patch }),
       regeneratePersonas: () => dispatch({ type: 'regenerate_personas' }),
+      createSnapshot: () => dispatch({ type: 'create_snapshot' }),
+      loadSnapshot: (snapshotId) => dispatch({ type: 'load_snapshot', snapshotId }),
+      deleteSnapshot: (snapshotId) => dispatch({ type: 'delete_snapshot', snapshotId }),
+      clearSnapshots: () => dispatch({ type: 'clear_snapshots' }),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.tick])

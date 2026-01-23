@@ -109,6 +109,7 @@ export type SimulationConfig = {
   sampleAgents: number
   viewportMode: ViewportMode
   scenarioText: string
+  experimentName: string
 }
 
 export type InterventionRecord = {
@@ -116,6 +117,23 @@ export type InterventionRecord = {
   tick: number
   command: string
   targetAgentId?: number
+}
+
+export type SimulationSnapshot = {
+  id: string
+  experimentName: string
+  createdAt: number
+  runNumber: number
+  finalTick: number
+  data: {
+    config: SimulationConfig
+    agents: Record<number, { profile: AgentProfile; state: AgentState }>
+    groups: Record<string, GroupProfile>
+    logs: LogLine[]
+    events: TimelineEvent[]
+    feed: FeedPost[]
+    interventions: InterventionRecord[]
+  }
 }
 
 export type SimulationState = {
@@ -130,4 +148,6 @@ export type SimulationState = {
   events: TimelineEvent[]
   feed: FeedPost[]
   interventions: InterventionRecord[]
+  snapshots: SimulationSnapshot[]
+  currentSnapshotId: string | null
 }

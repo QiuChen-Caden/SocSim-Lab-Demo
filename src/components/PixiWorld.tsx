@@ -5,25 +5,25 @@ import { useSim } from '../app/SimulationProvider'
 import { clamp, posAtTick, hash01 } from '../app/util'
 
 // 将 mood 值 (-1 到 1) 映射到颜色
-// -1 = 红色 (消极), 0 = 蓝色 (中性), 1 = 绿色 (积极)
+// -1 = 红色 (消极), 0 = 黄色 (中性), 1 = 绿色 (积极)
 function moodToColor(mood: number): number {
   const clamped = clamp(mood, -1, 1)
 
-  // 颜色定义
-  const negativeColor = { r: 255, g: 91, b: 122 }  // #ff5b7a 红色
-  const neutralColor = { r: 127, g: 178, b: 255 }  // #7fb2ff 蓝色
-  const positiveColor = { r: 65, g: 211, b: 159 }   // #41d39f 绿色
+  // 颜色定义 - 更鲜艳、对比度更高的颜色
+  const negativeColor = { r: 255, g: 68, b: 68 }   // #ff4444 鲜红
+  const neutralColor = { r: 255, g: 204, b: 0 }      // #ffcc00 亮黄
+  const positiveColor = { r: 68, g: 255, b: 68 }    // #44ff44 鲜绿
 
   let r: number, g: number, b: number
 
   if (clamped < 0) {
-    // 负值：从红色到蓝色
+    // 负值：从红色到黄色
     const t = (clamped + 1) / 1  // 0 到 1
     r = Math.round(negativeColor.r + (neutralColor.r - negativeColor.r) * t)
     g = Math.round(negativeColor.g + (neutralColor.g - negativeColor.g) * t)
     b = Math.round(negativeColor.b + (neutralColor.b - negativeColor.b) * t)
   } else {
-    // 正值：从蓝色到绿色
+    // 正值：从黄色到绿色
     const t = clamped / 1  // 0 到 1
     r = Math.round(neutralColor.r + (positiveColor.r - neutralColor.r) * t)
     g = Math.round(neutralColor.g + (positiveColor.g - neutralColor.g) * t)

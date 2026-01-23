@@ -24,7 +24,7 @@ export function WorldView() {
   }, [agent, sim.state.groups])
 
   const agentGraph = useMemo(() => {
-    const maxNodes = 250
+    const maxNodes = 150
     const sampleAgents = sim.state.config.sampleAgents
     const seed = sim.state.config.seed
     const focusId = selected ?? 42
@@ -47,7 +47,7 @@ export function WorldView() {
                 style={{
                   width: 220,
                   height: 8,
-                  background: 'linear-gradient(90deg, #ff5b7a 0%, #7fb2ff 50%, #41d39f 100%)',
+                  background: 'linear-gradient(90deg, #ff4444 0%, #ffcc00 50%, #44ff44 100%)',
                   borderRadius: '999px',
                   border: '1px solid rgba(255,255,255,0.1)',
                 }}
@@ -123,22 +123,6 @@ export function WorldView() {
               value={clamp(sim.state.tick, 0, 2000)}
               onChange={(e) => sim.actions.setTick(Number(e.target.value))}
             />
-            <div className="row" style={{ marginTop: 10 }}>
-              <div style={{ flex: 1 }}>
-                <label className="muted">Jump to agent 跳转到智能体</label>
-                <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} />
-              </div>
-              <button
-                className="btn btn--primary"
-                style={{ alignSelf: 'end' }}
-                onClick={() => {
-                  const id = Number(search)
-                  if (Number.isFinite(id)) sim.actions.selectAgent(id)
-                }}
-              >
-                Select 选择
-              </button>
-            </div>
           </div>
         </div>
       </section>
@@ -231,6 +215,26 @@ export function WorldView() {
               <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
                 <div className="panel__hd">
                   <div className="panel__title">Agent Profile 智能体画像</div>
+                  <div className="row">
+                    <span className="pill">#{selected}</span>
+                    <input
+                      className="input"
+                      style={{ width: 120, fontSize: 12 }}
+                      placeholder="Jump to ID"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                    <button
+                      className="btn"
+                      style={{ fontSize: 11, padding: '4px 10px' }}
+                      onClick={() => {
+                        const id = Number(search)
+                        if (Number.isFinite(id)) sim.actions.selectAgent(id)
+                      }}
+                    >
+                      跳转 Jump
+                    </button>
+                  </div>
                 </div>
                 <div className="panel__bd" style={{ paddingTop: 0 }}>
                   <div className="kv" style={{ marginBottom: 0 }}>
@@ -293,18 +297,18 @@ export function WorldView() {
                   </div>
                   {(
                     [
-                      ['analytical', agent.profile.cognitive.traits.analytical],
-                      ['openness', agent.profile.cognitive.traits.openness],
-                      ['conformity', agent.profile.cognitive.traits.conformity],
-                      ['risk', agent.profile.cognitive.traits.riskTolerance],
-                      ['trust', agent.profile.cognitive.traits.socialTrust],
-                      ['empathy', agent.profile.cognitive.traits.empathy],
-                      ['attention', agent.profile.cognitive.traits.attention],
-                      ['planning', agent.profile.cognitive.traits.longTermPlanning],
-                      ['media literacy', agent.profile.cognitive.traits.mediaLiteracy],
+                      ['analytical 分析性', agent.profile.cognitive.traits.analytical],
+                      ['openness 开放性', agent.profile.cognitive.traits.openness],
+                      ['conformity 从众性', agent.profile.cognitive.traits.conformity],
+                      ['risk 风险容忍', agent.profile.cognitive.traits.riskTolerance],
+                      ['trust 社会信任', agent.profile.cognitive.traits.socialTrust],
+                      ['empathy 同理心', agent.profile.cognitive.traits.empathy],
+                      ['attention 注意力', agent.profile.cognitive.traits.attention],
+                      ['planning 长期规划', agent.profile.cognitive.traits.longTermPlanning],
+                      ['media literacy 媒介素养', agent.profile.cognitive.traits.mediaLiteracy],
                     ] as const
                   ).map(([k, v]) => (
-                    <div key={k} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 44px', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                    <div key={k} style={{ display: 'grid', gridTemplateColumns: '140px 1fr 38px', gap: 8, alignItems: 'center', marginBottom: 6 }}>
                       <div className="muted" style={{ fontSize: 12 }}>
                         {k}
                       </div>
@@ -326,14 +330,14 @@ export function WorldView() {
                     <span className="pill">{groupProfile.label}</span>
                   </div>
                   <div className="panel__bd">
-                    <div className="kv" style={{ marginBottom: 8 }}>
-                      <div className="kv__k">dominant stratum</div>
+                    <div className="kv" style={{ marginBottom: 8, gridTemplateColumns: '170px 1fr' }}>
+                      <div className="kv__k">dominant stratum 主导阶层</div>
                       <div>{groupProfile.dominantStratum}</div>
-                      <div className="kv__k">cohesion</div>
+                      <div className="kv__k">cohesion 凝聚力</div>
                       <div>{groupProfile.cohesion.toFixed(2)}</div>
-                      <div className="kv__k">polarization</div>
+                      <div className="kv__k">polarization 极化度</div>
                       <div>{groupProfile.polarization.toFixed(2)}</div>
-                      <div className="kv__k">trust climate</div>
+                      <div className="kv__k">trust climate 信任氛围</div>
                       <div>{groupProfile.trustClimate.toFixed(2)}</div>
                     </div>
                     <div className="muted" style={{ fontSize: 12 }}>

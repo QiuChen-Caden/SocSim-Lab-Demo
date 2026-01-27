@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSim } from '../app/SimulationProvider'
 import { clamp } from '../app/util'
 
@@ -48,9 +48,25 @@ export function FeedView() {
   const [mode, setMode] = useState<SortMode>('time')
   const [text, setText] = useState('分享你对当前事件的看法... Share your thoughts on current events...')
   const [agentInput, setAgentInput] = useState('')
+  const [localSelectedId, setLocalSelectedId] = useState<number>(sim.state.selectedAgentId ?? 42)
 
-  const selected = sim.state.selectedAgentId ?? 42
+  // Sync with sim state
+  const selected = localSelectedId
   const selectedAgent = sim.state.agents[selected] ?? null
+
+  // Update local state when sim state changes (from other components)
+  useEffect(() => {
+    const next = sim.state.selectedAgentId
+    if (next != null && next !== localSelectedId) setLocalSelectedId(next)
+  }, [localSelectedId, sim.state.selectedAgentId])
+
+  const handleSwitchAgent = (id: number) => {
+    if (Number.isFinite(id) && sim.state.agents[id]) {
+      sim.actions.selectAgent(id)
+      setLocalSelectedId(id)
+      setAgentInput('')
+    }
+  }
 
   const feed = useMemo(() => {
     const arr = [...sim.state.feed]
@@ -101,62 +117,59 @@ export function FeedView() {
           <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
             <div className="panel__hd">
               <div className="panel__title">Compose 撰写</div>
-              <div className="row">
-                {selectedAgent ? (
-                  <span className="pill pill--ok">{selectedAgent.profile.name} · Group {selectedAgent.profile.group}</span>
-                ) : (
-                  <span className="pill pill--danger">agent_{selected} (not found)</span>
-                )}
-                <span className="muted">ID: {selected}</span>
-              </div>
             </div>
             <div className="panel__bd">
-              <div className="row" style={{ marginBottom: 10 }}>
-                <div style={{ flex: 1 }}>
-                  <label className="muted">Switch Agent 切换智能体</label>
-                  <div style={{ height: 4 }}></div>
+              {/* Current Agent Info */}
+              <div className="panel" style={{ background: 'rgba(0,0,0,0.15)', padding: 12, borderRadius: 8, marginBottom: 12 }}>
+                <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>Current Agent 当前智能体</div>
+                <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    {selectedAgent ? (
+                      <>
+                        <span className="pill pill--ok" style={{ fontSize: 13 }}>{selectedAgent.profile.name}</span>
+                        <span className="muted" style={{ fontSize: 12 }}>Group {selectedAgent.profile.group}</span>
+                      </>
+                    ) : (
+                      <span className="pill pill--danger">agent_{selected} (not found)</span>
+                    )}
+                    <span className="muted" style={{ fontSize: 11 }}>ID: {selected}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Switch Agent */}
+              <div className="panel" style={{ background: 'rgba(0,0,0,0.1)', padding: 12, borderRadius: 8, marginBottom: 12 }}>
+                <label className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>Switch Agent 切换智能体</label>
+                <div className="row" style={{ gap: 8 }}>
                   <input
                     className="input"
+                    style={{ flex: 1 }}
                     placeholder="输入 agent ID (如: 42)"
                     value={agentInput}
                     onChange={(e) => setAgentInput(e.target.value)}
                   />
+                  <button
+                    className="btn"
+                    onClick={() => handleSwitchAgent(Number(agentInput))}
+                    disabled={!agentInput.trim()}
+                  >
+                    切换 Switch
+                  </button>
                 </div>
-                <button
-                  className="btn"
-                  style={{ alignSelf: 'flex-end' }}
-                  onClick={() => {
-                    const id = Number(agentInput)
-                    if (Number.isFinite(id) && sim.state.agents[id]) {
-                      sim.actions.selectAgent(id)
-                      setAgentInput('')
-                    }
-                  }}
-                >
-                  Select 选择
-                </button>
               </div>
-              <div className="row" style={{ marginBottom: 10, gap: 6 }}>
-                <span className="muted" style={{ fontSize: 11 }}>Quick Select 快速选择:</span>
-                {[15, 23, 42, 47, 8].map(id => {
-                  const agent = sim.state.agents[id]
-                  if (!agent) return null
-                  return (
-                    <button
-                      key={id}
-                      className={`btn ${selected === id ? 'btn--primary' : ''}`}
-                      style={{ fontSize: 11, padding: '6px 10px' }}
-                      onClick={() => sim.actions.selectAgent(id)}
-                    >
-                      {agent.profile.name}
-                    </button>
-                  )
-                })}
-              </div>
-              <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} />
-              <div className="row" style={{ marginTop: 10 }}>
+
+              {/* Compose Post */}
+              <textarea
+                className="textarea"
+                style={{ minHeight: 100, marginBottom: 12 }}
+                placeholder="分享你对当前事件的看法... Share your thoughts on current events..."
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <div className="row" style={{ gap: 8 }}>
                 <button
                   className="btn btn--primary"
+                  style={{ flex: 2 }}
                   onClick={() => {
                     const emotion = clamp(Math.sin(sim.state.tick / 12) * 0.9, -1, 1)
                     sim.actions.pushFeed(selected, text, emotion)
@@ -172,10 +185,14 @@ export function FeedView() {
                   }}
                   disabled={text.trim().length === 0}
                 >
-                  Post 发布 as {selectedAgent?.profile.name ?? `agent_${selected}`}
+                  发布 Post as {selectedAgent?.profile.name ?? `agent_${selected}`}
                 </button>
-                <button className="btn" onClick={() => setText('分享你对当前事件的看法... Share your thoughts on current events...')}>
-                  Reset 重置
+                <button
+                  className="btn"
+                  style={{ flex: 1 }}
+                  onClick={() => setText('')}
+                >
+                  重置 Reset
                 </button>
               </div>
             </div>
@@ -406,4 +423,3 @@ export function FeedView() {
     </div>
   )
 }
-

@@ -4,16 +4,6 @@ import { clamp } from '../app/util'
 
 type StepTabKey = 'scenario' | 'pipeline' | 'groups' | 'config'
 
-type FrozenScenario = {
-  id: string
-  name: string
-  tick: number
-  timestamp: number
-  agentCount: number
-  groupCount: number
-  seed: number
-}
-
 type BenchMetrics = {
   // Micro-level alignment
   accuracy: number
@@ -45,30 +35,10 @@ export function WorkbenchView() {
   const [benchRunning, setBenchRunning] = useState(false)
   const [benchMetrics, setBenchMetrics] = useState<BenchMetrics>(null)
   const [personaStats, setPersonaStats] = useState<PersonaStats>(null)
-  const [frozenScenarios, setFrozenScenarios] = useState<FrozenScenario[]>([
-    {
-      id: 'v1',
-      name: 'Initial Setup',
-      tick: 0,
-      timestamp: Date.now() - 3600000,
-      agentCount: 3,
-      groupCount: 4,
-      seed: 20260121,
-    },
-    {
-      id: 'v2',
-      name: 'Post-Regeneration',
-      tick: 120,
-      timestamp: Date.now() - 1800000,
-      agentCount: 3,
-      groupCount: 4,
-      seed: 20260121,
-    },
-  ])
-  const [selectedAgents, setSelectedAgents] = useState<number[]>([1, 7, 42])
+  const [reviewAgentId, setReviewAgentId] = useState<number>(42)
+  const [agentSearchInput, setAgentSearchInput] = useState('42')
   const [mergeSourceGroup, setMergeSourceGroup] = useState<string | null>(null)
   const [mergeTargetGroup, setMergeTargetGroup] = useState<string | null>(null)
-  const [newScenarioName, setNewScenarioName] = useState('')
   const [bookmarkTitle, setBookmarkTitle] = useState('')
 
   // Get bookmarks
@@ -393,36 +363,105 @@ export function WorkbenchView() {
                             </div>
 
                             {/* 代表性Agent审阅 */}
-                            <div className="panel" style={{ boxShadow: 'none', marginBottom: 10, background: 'rgba(0,0,0,0.15)', padding: 10 }}>
-                              <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 8, color: 'var(--accent)' }}>
+                            <div className="panel" style={{ boxShadow: 'none', marginBottom: 10, background: 'rgba(0,0,0,0.15)', padding: 12, borderRadius: 8 }}>
+                              <div style={{ fontSize: 13, fontWeight: 650, marginBottom: 10, color: 'var(--accent)' }}>
                                 代表性 Agent 审阅 Representative Agents
                               </div>
-                              <div className="row" style={{ marginBottom: 8, gap: 6, flexWrap: 'wrap' }}>
-                                {Object.keys(sim.state.agents).slice(0, 5).map(id => {
-                                  const agentId = Number(id)
-                                  const agent = sim.state.agents[agentId]
-                                  const isSelected = selectedAgents.includes(agentId)
-                                  return (
-                                    <button
-                                      key={id}
-                                      className={`btn ${isSelected ? 'btn--primary' : ''}`}
-                                      style={{ fontSize: 11, padding: '6px 10px' }}
-                                      onClick={() => {
-                                        if (isSelected) {
-                                          setSelectedAgents(prev => prev.filter(x => x !== agentId))
-                                        } else {
-                                          setSelectedAgents(prev => [...prev, agentId])
-                                        }
-                                      }}
-                                    >
-                                      {agent.profile.name}
-                                    </button>
-                                  )
-                                })}
+                              <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+                                <input
+                                  className="input"
+                                  style={{ flex: 1 }}
+                                  placeholder="输入 agent ID 搜索 (如: 42)"
+                                  value={agentSearchInput}
+                                  onChange={(e) => setAgentSearchInput(e.target.value)}
+                                />
+                                <button
+                                  className="btn btn--primary"
+                                  onClick={() => {
+                                    const id = Number(agentSearchInput)
+                                    if (Number.isFinite(id) && sim.state.agents[id]) {
+                                      setReviewAgentId(id)
+                                      sim.actions.selectAgent(id)
+                                    }
+                                  }}
+                                  disabled={!agentSearchInput.trim()}
+                                >
+                                  搜索 Search
+                                </button>
                               </div>
-                              <div className="muted" style={{ fontSize: 11 }}>
-                                已选择 {selectedAgents.length} 个代表性智能体
-                              </div>
+
+                              {/* Agent Full Profile */}
+                              {sim.state.agents[reviewAgentId] ? (() => {
+                                const agent = sim.state.agents[reviewAgentId]
+                                const groupProfile = sim.state.groups[agent.profile.group] ?? null
+                                return (
+                                  <div className="panel" style={{ background: 'rgba(0,0,0,0.2)', padding: 12, borderRadius: 6 }}>
+                                    <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
+                                        {agent.profile.name} 的完整画像
+                                      </div>
+                                      <span className="pill pill--ok">ID: {reviewAgentId}</span>
+                                    </div>
+
+                                    <div className="kv" style={{ fontSize: 12, gridTemplateColumns: '140px 1fr', marginBottom: 10 }}>
+                                      <div className="kv__k">name 姓名</div>
+                                      <div>{agent.profile.name}</div>
+                                      <div className="kv__k">group 群体</div>
+                                      <div>{agent.profile.group}</div>
+                                      <div className="kv__k">stratum 阶层</div>
+                                      <div>{agent.profile.social.stratum}</div>
+                                      <div className="kv__k">occupation 职业</div>
+                                      <div>{agent.profile.social.occupation}</div>
+                                      <div className="kv__k">education 教育</div>
+                                      <div>{agent.profile.social.education}</div>
+                                      <div className="kv__k">age 年龄</div>
+                                      <div>{agent.profile.social.age}</div>
+                                      <div className="kv__k">location 地点</div>
+                                      <div>{agent.profile.social.location}</div>
+                                      <div className="kv__k">network 社交圈</div>
+                                      <div>{agent.profile.social.networkSize}</div>
+                                      <div className="kv__k">influence 影响力</div>
+                                      <div>{agent.profile.social.influence.toFixed(2)}</div>
+                                      <div className="kv__k">mood 情绪</div>
+                                      <div>{agent.state.mood.toFixed(2)}</div>
+                                      <div className="kv__k">stance 立场</div>
+                                      <div>{agent.state.stance.toFixed(2)}</div>
+                                      <div className="kv__k">resources 资源</div>
+                                      <div>{agent.state.resources}</div>
+                                    </div>
+
+                                    <div className="muted" style={{ fontSize: 11, margin: '10px 0 6px' }}>
+                                      认知画像 Cognitive Profile
+                                    </div>
+                                    <div style={{ fontSize: 12, lineHeight: 1.4, marginBottom: 10 }}>
+                                      {agent.profile.cognitive.summary}
+                                    </div>
+
+                                    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                                      <span className="pill">{agent.profile.cognitive.archetype}</span>
+                                      {agent.profile.cognitive.biases.slice(0, 3).map(bias => (
+                                        <span key={bias} className="pill pill--warn" style={{ fontSize: 11 }}>{bias}</span>
+                                      ))}
+                                    </div>
+
+                                    {groupProfile && (
+                                      <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                                        <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>所属群体 Group Profile</div>
+                                        <div className="row" style={{ gap: 8 }}>
+                                          <span className="pill pill--ok">{groupProfile.label}</span>
+                                          <span className="muted" style={{ fontSize: 11 }}>凝聚力: {groupProfile.cohesion.toFixed(2)}</span>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                )
+                              })() : (
+                                <div className="muted" style={{ textAlign: 'center', padding: 16, fontSize: 12 }}>
+                                  未找到 ID 为 {reviewAgentId} 的智能体
+                                  <br />
+                                  Agent with ID {reviewAgentId} not found
+                                </div>
+                              )}
                             </div>
 
                             {/* 群体合并/拆分 */}
@@ -472,98 +511,6 @@ export function WorkbenchView() {
                               </div>
                               <div className="muted" style={{ fontSize: 11 }}>
                                 当前共有 {Object.keys(sim.state.groups).length} 个群体
-                              </div>
-                            </div>
-
-                            {/* 冻结快照 */}
-                            <div className="panel" style={{ boxShadow: 'none', background: 'rgba(0,0,0,0.15)', padding: 10 }}>
-                              <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 8, color: 'var(--accent)' }}>
-                                冻结快照 Freeze Snapshot
-                              </div>
-                              <div className="row" style={{ marginBottom: 8, gap: 8 }}>
-                                <input
-                                  className="input"
-                                  style={{ flex: 1, fontSize: 11 }}
-                                  placeholder="输入版本名称 (如: v3_final_config)"
-                                  value={newScenarioName}
-                                  onChange={(e) => setNewScenarioName(e.target.value)}
-                                />
-                                <button
-                                  className="btn btn--primary"
-                                  style={{ fontSize: 11, padding: '6px 12px' }}
-                                  onClick={() => {
-                                    if (newScenarioName.trim()) {
-                                      const newScenario: FrozenScenario = {
-                                        id: `v${frozenScenarios.length + 1}`,
-                                        name: newScenarioName.trim(),
-                                        tick: sim.state.tick,
-                                        timestamp: Date.now(),
-                                        agentCount: Object.keys(sim.state.agents).length,
-                                        groupCount: Object.keys(sim.state.groups).length,
-                                        seed: sim.state.config.seed,
-                                      }
-                                      setFrozenScenarios(prev => [...prev, newScenario])
-                                      sim.actions.pushEvent({
-                                        tick: sim.state.tick,
-                                        type: 'intervention',
-                                        title: `Scenario frozen: ${newScenarioName}`,
-                                      })
-                                      sim.actions.logInfo(`(user) froze scenario as "${newScenarioName}" at tick ${sim.state.tick}`)
-                                      setNewScenarioName('')
-                                    }
-                                  }}
-                                  disabled={newScenarioName.trim().length === 0}
-                                >
-                                  冻结快照 Freeze
-                                </button>
-                              </div>
-
-                              {/* 已保存的版本列表 */}
-                              <div style={{ marginTop: 10 }}>
-                                <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>
-                                  已保存版本 Saved Versions ({frozenScenarios.length})
-                                </div>
-                                <div style={{ maxHeight: 140, overflow: 'auto' }}>
-                                  {frozenScenarios.slice().reverse().map(scenario => (
-                                    <div
-                                      key={scenario.id}
-                                      className="logline logline--info"
-                                      style={{ marginBottom: 6, fontSize: 11 }}
-                                    >
-                                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                                        <div>
-                                          <strong>{scenario.name}</strong>
-                                          <span className="muted" style={{ marginLeft: 8 }}>
-                                            tick:{scenario.tick} · agents:{scenario.agentCount} · groups:{scenario.groupCount}
-                                          </span>
-                                        </div>
-                                        <div className="row" style={{ gap: 6 }}>
-                                          <button
-                                            className="btn"
-                                            style={{ fontSize: 10, padding: '4px 8px' }}
-                                            onClick={() => {
-                                              sim.actions.setTick(scenario.tick)
-                                              sim.actions.setConfig({ seed: scenario.seed })
-                                              sim.actions.logInfo(`(user) loaded scenario "${scenario.name}"`)
-                                            }}
-                                          >
-                                            加载 Load
-                                          </button>
-                                          <button
-                                            className="btn btn--danger"
-                                            style={{ fontSize: 10, padding: '4px 8px' }}
-                                            onClick={() => {
-                                              setFrozenScenarios(prev => prev.filter(s => s.id !== scenario.id))
-                                              sim.actions.logInfo(`(user) deleted scenario "${scenario.name}"`)
-                                            }}
-                                          >
-                                            删除 Delete
-                                          </button>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
                               </div>
                             </div>
                           </div>
@@ -696,11 +643,11 @@ export function WorkbenchView() {
 
           {step === 2 && (
             <div className="row" style={{ alignItems: 'stretch', maxHeight: 'calc(100vh - 200px)' }}>
-              <div style={{ flex: 1 }}>
-                <div className="muted" style={{ marginBottom: 8 }}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div className="muted" style={{ marginBottom: 0 }}>
                   Run Queue / Monitor 运行队列/监控（示例：你们未来可接"多实验并发队列"）
                 </div>
-                <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
+                <div className="panel" style={{ boxShadow: 'none' }}>
                   <div className="panel__hd">
                     <div className="panel__title">Console 控制台 (mock)</div>
                     <div className="row">
@@ -714,6 +661,17 @@ export function WorkbenchView() {
                         }
                       >
                         Bookmark 书签
+                      </button>
+                      <button
+                        className="btn btn--danger"
+                        onClick={() => {
+                          if (sim.state.isRunning) {
+                            sim.actions.toggleRun()
+                          }
+                          sim.actions.logInfo(`Experiment 1 ended at tick ${sim.state.tick}`)
+                        }}
+                      >
+                        结束实验 End Experiment
                       </button>
                     </div>
                   </div>
@@ -742,12 +700,12 @@ export function WorkbenchView() {
                 </div>
 
                 {/* Bookmarks 书签管理 */}
-                <div className="panel" style={{ boxShadow: 'none' }}>
+                <div className="panel" style={{ boxShadow: 'none', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                   <div className="panel__hd">
                     <div className="panel__title">Bookmarks 书签管理</div>
                     <span className="pill">{bookmarks.length} bookmarks</span>
                   </div>
-                  <div className="panel__bd">
+                  <div className="panel__bd" style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                     <div style={{ marginBottom: 10 }}>
                       <label className="muted">Bookmark Title 书签标题 (可选)</label>
                       <div style={{ height: 4 }}></div>
@@ -775,7 +733,7 @@ export function WorkbenchView() {
                         No bookmarks yet. Click "Add" to create one at current tick.
                       </div>
                     ) : (
-                      <div className="scroller" style={{ maxHeight: 240 }}>
+                      <div className="scroller" style={{ flex: 1, overflow: 'auto' }}>
                         {bookmarks.map((bm, idx) => (
                           <div
                             key={bm.id}
@@ -803,8 +761,8 @@ export function WorkbenchView() {
                 </div>
               </div>
 
-              <div style={{ flex: 1 }}>
-                <div className="panel" style={{ boxShadow: 'none', height: '100%', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div className="panel" style={{ boxShadow: 'none', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                   <div className="panel__hd">
                     <div className="panel__title">Recent Logs 最近日志</div>
                     <span className="pill">增量流式（mock）</span>
@@ -826,6 +784,68 @@ export function WorkbenchView() {
                       ))}
                   </div>
                 </div>
+
+                {/* Evidence Panel 证据面板 */}
+                {sim.state.selectedAgentId != null && sim.state.agents[sim.state.selectedAgentId] && (
+                  <div className="panel" style={{ boxShadow: 'none' }}>
+                    <div className="panel__hd">
+                      <div className="panel__title">Evidence (why) 证据（原因）</div>
+                      <span className="pill">memory 记忆 · summary 摘要 · tools 工具</span>
+                    </div>
+                    <div className="panel__bd">
+                      {/* Action Buttons */}
+                      <div className="row" style={{ marginBottom: 12, gap: 8 }}>
+                        <button
+                          className="btn btn--primary"
+                          onClick={() => {
+                            const agentId = sim.state.selectedAgentId
+                            if (agentId == null) return
+                            sim.actions.applyIntervention('ping agent', sim.state.selectedAgentId!)
+                            sim.actions.pushEvent({ tick: sim.state.tick, type: 'intervention', agentId, title: `Ping agent_${agentId}` })
+                            sim.actions.logInfo(`(user) ping agent_${agentId}`, agentId)
+                          }}
+                        >
+                          Ping 联系智能体
+                        </button>
+                        <button
+                          className="btn"
+                          onClick={() => {
+                            sim.actions.setTick(sim.state.tick)
+                            sim.actions.logInfo('refresh evidence (mock)', sim.state.selectedAgentId!)
+                          }}
+                        >
+                          Refresh 刷新证据
+                        </button>
+                      </div>
+
+                      <div className="muted" style={{ marginBottom: 8 }}>
+                        Reasoning summary 推理摘要
+                      </div>
+                      <div style={{ lineHeight: 1.45, fontSize: 13 }}>{sim.state.agents[sim.state.selectedAgentId].state.evidence.reasoningSummary}</div>
+
+                      <div className="muted" style={{ margin: '10px 0 6px' }}>
+                        Memory hits 记忆命中
+                      </div>
+                      {sim.state.agents[sim.state.selectedAgentId].state.evidence.memoryHits.map((m) => (
+                        <div key={m.id} className="logline logline--info">
+                          <div className="muted">score {m.score.toFixed(2)}</div>
+                          <div>{m.text}</div>
+                        </div>
+                      ))}
+
+                      <div className="muted" style={{ margin: '10px 0 6px' }}>
+                        Tool calls 工具调用
+                      </div>
+                      {sim.state.agents[sim.state.selectedAgentId].state.evidence.toolCalls.map((t) => (
+                        <div key={t.id} className={`logline ${t.status === 'error' ? 'logline--error' : 'logline--ok'}`}>
+                          <div className="muted">
+                            {t.name} · {t.status} · {t.latencyMs}ms
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1048,15 +1068,6 @@ function IntervenePanel() {
     })
   }
 
-  const handleCreateBookmark = () => {
-    sim.actions.pushEvent({
-      tick: sim.state.tick,
-      type: 'bookmark',
-      title: `Bookmark @tick ${sim.state.tick}`,
-    })
-    sim.actions.logOk(`bookmark created at tick ${sim.state.tick}`)
-  }
-
   const handleApplyGroupIntervention = () => {
     if (targetGroups.length === 0 || !cmd.trim()) return
 
@@ -1127,13 +1138,6 @@ function IntervenePanel() {
               <button className="btn" style={{ flex: 1 }} onClick={() => sim.actions.toggleRun()}>
                 {sim.state.isRunning ? '⏸ Pause 暂停' : '▶ Run 运行'}
               </button>
-              <button
-                className="btn btn--primary"
-                style={{ flex: 1 }}
-                onClick={handleCreateBookmark}
-              >
-                🔖 Add Bookmark 添加书签
-              </button>
             </div>
             <div className="row" style={{ marginTop: 8, gap: 8 }}>
               <span className="muted" style={{ fontSize: 11 }}>
@@ -1170,18 +1174,19 @@ function IntervenePanel() {
             {interventionMode === 'agent' && (
               <>
                 {/* Mode Toggle */}
-                <div style={{ marginBottom: 10 }}>
-                  <label className="muted">Target Agent 目标智能体 (可选)</label>
-                  <div style={{ height: 4 }}></div>
-                  <div className="subtabs">
+                <div style={{ marginBottom: 12 }}>
+                  <label className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>Target Agent 目标智能体 (可选)</label>
+                  <div className="row" style={{ gap: 8 }}>
                     <button
-                      className={`subtab ${!agentMultiSelectMode ? 'subtab--active' : ''}`}
+                      className={`btn ${!agentMultiSelectMode ? 'btn--primary' : ''}`}
+                      style={{ flex: 1, padding: '8px 12px', fontSize: 13 }}
                       onClick={() => setAgentMultiSelectMode(false)}
                     >
                       单选 Single
                     </button>
                     <button
-                      className={`subtab ${agentMultiSelectMode ? 'subtab--active' : ''}`}
+                      className={`btn ${agentMultiSelectMode ? 'btn--primary' : ''}`}
+                      style={{ flex: 1, padding: '8px 12px', fontSize: 13 }}
                       onClick={() => setAgentMultiSelectMode(true)}
                     >
                       多选 Multi
@@ -1213,17 +1218,17 @@ function IntervenePanel() {
                       </button>
                     </div>
                     {sim.state.selectedAgentId && sim.state.agents[sim.state.selectedAgentId] && (
-                      <div className="muted" style={{ marginTop: 4, fontSize: 11 }}>
-                        当前选中: {sim.state.agents[sim.state.selectedAgentId].profile.name} · Group {sim.state.agents[sim.state.selectedAgentId].profile.group}
+                      <div className="muted" style={{ marginTop: 8, fontSize: 12, padding: '8px 12px', background: 'rgba(0,0,0,0.15)', borderRadius: 6 }}>
+                        当前选中: <strong>{sim.state.agents[sim.state.selectedAgentId].profile.name}</strong> · Group {sim.state.agents[sim.state.selectedAgentId].profile.group}
                       </div>
                     )}
                   </>
                 ) : (
                   <>
                     {/* Multi-Selection Mode */}
-                    <div className="panel" style={{ background: 'rgba(0,0,0,0.2)', padding: 10, marginBottom: 8 }}>
-                      <div className="scroller" style={{ maxHeight: 180 }}>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
+                    <div className="panel" style={{ background: 'rgba(0,0,0,0.15)', padding: 12, borderRadius: 8, marginBottom: 8 }}>
+                      <div className="scroller" style={{ maxHeight: 320 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>
                           {availableAgents.map(agent => {
                             const isSelected = targetAgents.includes(agent.id)
                             return (
@@ -1231,19 +1236,21 @@ function IntervenePanel() {
                                 key={agent.id}
                                 className={isSelected ? 'btn btn--primary' : 'btn'}
                                 style={{
-                                  padding: '8px 10px',
+                                  padding: '10px 12px',
                                   fontSize: 12,
                                   textAlign: 'left',
                                   display: 'flex',
                                   flexDirection: 'column',
                                   alignItems: 'flex-start',
-                                  gap: 4
+                                  gap: 6,
+                                  borderRadius: 6,
+                                  transition: 'all 0.15s ease'
                                 }}
                                 onClick={() => toggleAgentSelection(agent.id)}
                               >
                                 <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
                                   <span style={{ fontWeight: 500 }}>{agent.name}</span>
-                                  <span className="pill" style={{ fontSize: 10, marginLeft: 4 }}>
+                                  <span className="pill" style={{ fontSize: 9, padding: '2px 6px', minWidth: 18, textAlign: 'center' }}>
                                     {isSelected ? '✓' : ''}
                                   </span>
                                 </div>
@@ -1256,13 +1263,13 @@ function IntervenePanel() {
                         </div>
                       </div>
                       {targetAgents.length > 0 && (
-                        <div className="row" style={{ marginTop: 8, justifyContent: 'space-between', alignItems: 'center' }}>
-                          <div className="muted" style={{ fontSize: 11 }}>
-                            已选择 {targetAgents.length} 个智能体
+                        <div className="row" style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div className="muted" style={{ fontSize: 12 }}>
+                            已选择 <strong>{targetAgents.length}</strong> 个智能体
                           </div>
                           <button
                             className="btn"
-                            style={{ fontSize: 10, padding: '4px 8px' }}
+                            style={{ fontSize: 11, padding: '6px 10px' }}
                             onClick={() => setTargetAgents([])}
                           >
                             清除 Clear
@@ -1279,39 +1286,42 @@ function IntervenePanel() {
             {interventionMode === 'group' && (
               <>
                 {/* Target Group Selection */}
-                <div style={{ marginBottom: 10 }}>
-                  <label className="muted">Target Groups 目标群体 (可多选)</label>
-                  <div style={{ height: 4 }}></div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
-                    {groupList.map(groupKey => {
-                      const isSelected = targetGroups.includes(groupKey)
-                      return (
-                        <button
-                          key={groupKey}
-                          className={isSelected ? 'btn btn--primary' : 'btn'}
-                          style={{
-                            padding: '8px 10px',
-                            fontSize: 12,
-                            textAlign: 'left',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center'
-                          }}
-                          onClick={() => toggleGroupSelection(groupKey)}
-                        >
-                          <span>{groupKey}</span>
-                          <span className="pill" style={{ fontSize: 10, marginLeft: 4 }}>
-                            {isSelected ? '✓' : ''}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                  {targetGroups.length > 0 && (
-                    <div className="muted" style={{ marginTop: 8, fontSize: 11 }}>
-                      已选择 {targetGroups.length} 个群体: {targetGroups.join(', ')}
+                <div style={{ marginBottom: 12 }}>
+                  <label className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>Target Groups 目标群体 (可多选)</label>
+                  <div className="panel" style={{ background: 'rgba(0,0,0,0.15)', padding: 12, borderRadius: 8 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
+                      {groupList.map(groupKey => {
+                        const isSelected = targetGroups.includes(groupKey)
+                        return (
+                          <button
+                            key={groupKey}
+                            className={isSelected ? 'btn btn--primary' : 'btn'}
+                            style={{
+                              padding: '10px 12px',
+                              fontSize: 12,
+                              textAlign: 'left',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              borderRadius: 6,
+                              transition: 'all 0.15s ease'
+                            }}
+                            onClick={() => toggleGroupSelection(groupKey)}
+                          >
+                            <span style={{ fontWeight: 500 }}>{groupKey}</span>
+                            <span className="pill" style={{ fontSize: 9, padding: '2px 6px', minWidth: 18, textAlign: 'center' }}>
+                              {isSelected ? '✓' : ''}
+                            </span>
+                          </button>
+                        )
+                      })}
                     </div>
-                  )}
+                    {targetGroups.length > 0 && (
+                      <div className="muted" style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)', fontSize: 12 }}>
+                        已选择 <strong>{targetGroups.length}</strong> 个群体: {targetGroups.join(', ')}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Group Info */}
@@ -1371,12 +1381,12 @@ function IntervenePanel() {
               <div className="muted" style={{ marginBottom: 8, fontSize: 12 }}>
                 Quick Templates 快速模板 (点击填充) · {interventionMode === 'group' ? 'Group Mode 群体模式' : 'Agent Mode 智能体模式'}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 6 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
                 {(interventionMode === 'group' ? groupCommandTemplates : commandTemplates).map((tmpl) => (
                   <button
                     key={tmpl.label}
                     className="btn"
-                    style={{ fontSize: 11, padding: '6px 8px', textAlign: 'left' }}
+                    style={{ fontSize: 13, padding: '10px 12px', textAlign: 'left' }}
                     onClick={() => handleApplyTemplate(tmpl.cmd)}
                   >
                     {tmpl.label}

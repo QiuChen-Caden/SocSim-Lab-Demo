@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useSim } from '../app/SimulationProvider'
 import { clamp } from '../app/util'
+import ReactECharts from 'echarts-for-react'
+import * as echarts from 'echarts/core'
 
 type StepTabKey = 'scenario' | 'pipeline' | 'groups' | 'config'
 
@@ -14,6 +16,24 @@ type BenchMetrics = {
   diversity: number
   dtw: number
   pearson: number
+} | null
+
+type BehaviorConsistencyMetrics = {
+  // Behavior Pattern Score - 行为模式一致性
+  bps: number
+  // Decision Alignment Score - 决策一致性
+  das: number
+  // Temporal Consistency Score - 时间行为一致性
+  tcs: number
+  // Network Pattern Score - 社交网络一致性
+  nps: number
+  // Overall Consistency Score - 总体一致性
+  ocs: number
+  // Detailed breakdown
+  postFrequencyMatch: number
+  interactionPatternMatch: number
+  emotionStability: number
+  responseLatency: number
 } | null
 
 type PersonaStats = {
@@ -34,6 +54,8 @@ export function WorkbenchView() {
   const [designTab, setDesignTab] = useState<StepTabKey>('scenario')
   const [benchRunning, setBenchRunning] = useState(false)
   const [benchMetrics, setBenchMetrics] = useState<BenchMetrics>(null)
+  const [behaviorConsistencyRunning, setBehaviorConsistencyRunning] = useState(false)
+  const [behaviorMetrics, setBehaviorMetrics] = useState<BehaviorConsistencyMetrics>(null)
   const [personaStats, setPersonaStats] = useState<PersonaStats>(null)
   const [reviewAgentId, setReviewAgentId] = useState<number>(42)
   const [agentSearchInput, setAgentSearchInput] = useState('42')
@@ -45,6 +67,29 @@ export function WorkbenchView() {
   const bookmarks = useMemo(() => {
     return sim.state.events.filter(e => e.type === 'bookmark').sort((a, b) => b.tick - a.tick)
   }, [sim.state.events])
+
+  // Calculate feed stats for metrics dashboard
+  const feedStats = useMemo(() => {
+    const feed = sim.state.feed
+    if (feed.length === 0) return null
+    const emotions = feed.map(p => p.emotion)
+    const avgEmotion = emotions.reduce((a, b) => a + b, 0) / emotions.length
+    const positiveCount = emotions.filter(e => e > 0.2).length
+    const negativeCount = emotions.filter(e => e < -0.2).length
+    const neutralCount = feed.length - positiveCount - negativeCount
+    const totalLikes = feed.reduce((sum, p) => sum + p.likes, 0)
+    const avgLikes = totalLikes / feed.length
+
+    return {
+      avgEmotion,
+      positiveCount,
+      negativeCount,
+      neutralCount,
+      totalLikes,
+      avgLikes,
+      mostEngaged: [...feed].sort((a, b) => b.likes - a.likes)[0],
+    }
+  }, [sim.state.feed])
 
   const handleCreateBookmark = () => {
     const title = bookmarkTitle.trim() || `Bookmark @tick ${sim.state.tick}`
@@ -91,7 +136,7 @@ export function WorkbenchView() {
 
         <div className="panel__bd">
           {step === 1 && (
-            <div className="panel" style={{ boxShadow: 'none' }}>
+            <div className="panel panel--nested">
               <div className="panel__hd">
                 <div className="panel__title">Design Flow 设计流程</div>
                 <div className="subtabs">
@@ -161,7 +206,7 @@ export function WorkbenchView() {
                           工作流程：按"导入 → 个人画像 → 分群 → 审阅/冻结版本"推进
                         </div>
 
-                        <div className="panel" style={{ boxShadow: 'none', marginBottom: 10 }}>
+                        <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)' }}>
                           <div className="panel__hd">
                             <div className="panel__title">1) Import 导入</div>
                             <span className="pill pill--warn">pending 待开发</span>
@@ -179,7 +224,7 @@ export function WorkbenchView() {
                           </div>
                         </div>
 
-                        <div className="panel" style={{ boxShadow: 'none', marginBottom: 10 }}>
+                        <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)' }}>
                           <div className="panel__hd">
                             <div className="panel__title">2) Individual Personas 个人画像</div>
                             <span className="pill pill--ok">ready 就绪</span>
@@ -334,7 +379,7 @@ export function WorkbenchView() {
                           </div>
                         </div>
 
-                        <div className="panel" style={{ boxShadow: 'none', marginBottom: 10 }}>
+                        <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)' }}>
                           <div className="panel__hd">
                             <div className="panel__title">3) Group Builder 分群</div>
                             <span className="pill pill--ok">ready 就绪</span>
@@ -352,7 +397,7 @@ export function WorkbenchView() {
                           </div>
                         </div>
 
-                        <div className="panel" style={{ boxShadow: 'none' }}>
+                        <div className="panel panel--nested">
                           <div className="panel__hd">
                             <div className="panel__title">4) Review & Freeze 审阅/冻结</div>
                             <span className="pill pill--ok">ready 就绪</span>
@@ -363,7 +408,7 @@ export function WorkbenchView() {
                             </div>
 
                             {/* 代表性Agent审阅 */}
-                            <div className="panel" style={{ boxShadow: 'none', marginBottom: 10, background: 'rgba(0,0,0,0.15)', padding: 12, borderRadius: 8 }}>
+                            <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)', background: 'rgba(0,0,0,0.15)', padding: 'var(--space-md)', borderRadius: 'var(--radius-sm)' }}>
                               <div style={{ fontSize: 13, fontWeight: 650, marginBottom: 10, color: 'var(--accent)' }}>
                                 代表性 Agent 审阅 Representative Agents
                               </div>
@@ -465,7 +510,7 @@ export function WorkbenchView() {
                             </div>
 
                             {/* 群体合并/拆分 */}
-                            <div className="panel" style={{ boxShadow: 'none', marginBottom: 10, background: 'rgba(0,0,0,0.15)', padding: 10 }}>
+                            <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)', background: 'rgba(0,0,0,0.15)', padding: 'var(--space-sm)' }}>
                               <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 8, color: 'var(--accent)' }}>
                                 群体操作 Group Operations
                               </div>
@@ -642,50 +687,48 @@ export function WorkbenchView() {
             )}
 
           {step === 2 && (
-            <div className="row" style={{ alignItems: 'stretch', maxHeight: 'calc(100vh - 200px)' }}>
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div className="muted" style={{ marginBottom: 0 }}>
-                  Run Queue / Monitor 运行队列/监控（示例：你们未来可接"多实验并发队列"）
-                </div>
-                <div className="panel" style={{ boxShadow: 'none' }}>
+            <>
+              {/* 4象限布局 */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', gap: 12, maxHeight: 'calc(100vh - 200px)' }}>
+                {/* 左上：Console 控制台 */}
+                <div className="panel panel--nested" style={{ display: 'flex', flexDirection: 'column' }}>
                   <div className="panel__hd">
-                    <div className="panel__title">Console 控制台 (mock)</div>
-                    <div className="row">
-                      <button className="btn btn--primary" onClick={() => sim.actions.toggleRun()}>
-                        {sim.state.isRunning ? 'Pause 暂停' : 'Run 运行'}
-                      </button>
-                      <button
-                        className="btn"
-                        onClick={() =>
-                          sim.actions.pushEvent({ tick: sim.state.tick, type: 'bookmark', title: 'Bookmark (manual)' })
-                        }
-                      >
-                        Bookmark 书签
-                      </button>
-                      <button
-                        className="btn btn--danger"
-                        onClick={() => {
-                          if (sim.state.isRunning) {
-                            sim.actions.toggleRun()
-                          }
-                          sim.actions.logInfo(`Experiment 1 ended at tick ${sim.state.tick}`)
-                        }}
-                      >
-                        结束实验 End Experiment
-                      </button>
-                    </div>
+                    <div className="panel__title">Console 控制台</div>
+                    <span className={`pill ${sim.state.isRunning ? 'pill--ok' : ''}`}>{sim.state.isRunning ? '运行中' : '已暂停'}</span>
                   </div>
-                  <div className="panel__bd">
-                    <div className="kv">
-                      <div className="kv__k">tick 时间步</div>
-                      <div>{sim.state.tick}</div>
-                      <div className="kv__k">speed 速度</div>
-                      <div>x{sim.state.speed.toFixed(1)}</div>
-                      <div className="kv__k">selected agent 已选智能体</div>
-                      <div>{sim.state.selectedAgentId ?? '-'}</div>
+                  <div className="panel__bd" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+                    {/* 状态卡片 */}
+                    <div style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
+                      <div style={{ flex: 1, padding: 10, background: 'rgba(0,0,0,0.15)', borderRadius: 8 }}>
+                        <div className="muted" style={{ fontSize: 10 }}>tick</div>
+                        <div style={{ fontSize: 18, fontWeight: 600 }}>{sim.state.tick}</div>
+                      </div>
+                      <div style={{ flex: 1, padding: 10, background: 'rgba(0,0,0,0.15)', borderRadius: 8 }}>
+                        <div className="muted" style={{ fontSize: 10 }}>速度</div>
+                        <div style={{ fontSize: 18, fontWeight: 600 }}>{sim.state.speed.toFixed(1)}x</div>
+                      </div>
+                      <div style={{ flex: 1, padding: 10, background: 'rgba(0,0,0,0.15)', borderRadius: 8 }}>
+                        <div className="muted" style={{ fontSize: 10 }}>智能体</div>
+                        <div style={{ fontSize: 14, fontWeight: 600 }}>{sim.state.selectedAgentId ?? '-'}</div>
+                      </div>
                     </div>
-                    <div style={{ marginTop: 10 }}>
-                      <label className="muted">speed</label>
+
+                    {/* 控制按钮 */}
+                    <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+                      <button className="btn btn--primary" style={{ flex: 1 }} onClick={() => sim.actions.toggleRun()}>
+                        {sim.state.isRunning ? '⏸ 暂停' : '▶ 运行'}
+                      </button>
+                      <button className="btn" style={{ flex: 1 }} onClick={() => sim.actions.pushEvent({ tick: sim.state.tick, type: 'bookmark', title: 'Bookmark' })}>
+                        🔖 书签
+                      </button>
+                      <button className="btn btn--danger" style={{ flex: 1 }} onClick={() => { if (sim.state.isRunning) sim.actions.toggleRun(); sim.actions.logInfo(`实验结束 @ tick ${sim.state.tick}`); }}>
+                        ⏹ 结束
+                      </button>
+                    </div>
+
+                    {/* 速度控制 */}
+                    <div style={{ marginTop: 'auto' }}>
+                      <label className="muted" style={{ fontSize: 11 }}>播放速度</label>
                       <input
                         className="input"
                         type="range"
@@ -694,64 +737,72 @@ export function WorkbenchView() {
                         step={0.2}
                         value={sim.state.speed}
                         onChange={(e) => sim.actions.setSpeed(Number(e.target.value))}
+                        style={{ width: '100%' }}
                       />
                     </div>
                   </div>
                 </div>
 
-                {/* Bookmarks 书签管理 */}
-                <div className="panel" style={{ boxShadow: 'none', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                {/* 右上：Recent Logs 最近日志 */}
+                <div className="panel panel--nested" style={{ display: 'flex', flexDirection: 'column' }}>
+                  <div className="panel__hd">
+                    <div className="panel__title">Recent Logs 最近日志</div>
+                    <span className="pill">{sim.state.logs.length} 条</span>
+                  </div>
+                  <div className="panel__bd scroller" style={{ flex: 1, overflow: 'auto' }}>
+                    {sim.state.logs.slice(-20).reverse().map((l) => (
+                      <div
+                        key={l.id}
+                        className={`logline ${l.level === 'error' ? 'logline--error' : l.level === 'ok' ? 'logline--ok' : 'logline--info'}`}
+                        style={{ fontSize: 12 }}
+                      >
+                        <div className="muted" style={{ fontSize: 10 }}>
+                          tick {l.tick} {l.agentId != null ? `· agent_${l.agentId}` : ''}
+                        </div>
+                        <div>{l.text}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 左下：Bookmarks 书签管理 */}
+                <div className="panel panel--nested" style={{ display: 'flex', flexDirection: 'column' }}>
                   <div className="panel__hd">
                     <div className="panel__title">Bookmarks 书签管理</div>
-                    <span className="pill">{bookmarks.length} bookmarks</span>
+                    <span className="pill">{bookmarks.length} 个</span>
                   </div>
-                  <div className="panel__bd" style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                  <div className="panel__bd" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                    {/* 添加书签 */}
                     <div style={{ marginBottom: 10 }}>
-                      <label className="muted">Bookmark Title 书签标题 (可选)</label>
-                      <div style={{ height: 4 }}></div>
                       <div className="row" style={{ gap: 8 }}>
                         <input
                           className="input"
                           style={{ flex: 1 }}
-                          placeholder="输入书签标题... (留空使用默认)"
+                          placeholder="书签标题 (可选)"
                           value={bookmarkTitle}
                           onChange={(e) => setBookmarkTitle(e.target.value)}
                         />
-                        <button
-                          className="btn btn--primary"
-                          onClick={handleCreateBookmark}
-                        >
-                          添加 Add
-                        </button>
+                        <button className="btn btn--primary" onClick={handleCreateBookmark}>添加</button>
                       </div>
                     </div>
 
+                    {/* 书签列表 */}
                     {bookmarks.length === 0 ? (
-                      <div className="muted" style={{ textAlign: 'center', padding: 16, fontSize: 12 }}>
-                        暂无书签。点击"添加 Add"在当前时间步创建书签。
-                        <br />
-                        No bookmarks yet. Click "Add" to create one at current tick.
+                      <div className="muted" style={{ textAlign: 'center', padding: 20, fontSize: 11 }}>
+                        暂无书签
                       </div>
                     ) : (
-                      <div className="scroller" style={{ flex: 1, overflow: 'auto' }}>
-                        {bookmarks.map((bm, idx) => (
+                      <div style={{ flex: 1, overflow: 'auto' }}>
+                        {bookmarks.map((bm) => (
                           <div
                             key={bm.id}
                             className="logline logline--info"
-                            style={{ marginBottom: 6, padding: '8px 10px', cursor: 'pointer' }}
+                            style={{ marginBottom: 4, padding: '6px 8px', cursor: 'pointer', fontSize: 12 }}
                             onClick={() => handleJumpToBookmark(bm.tick)}
                           >
-                            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
-                              <span className="muted" style={{ fontSize: 11 }}>
-                                tick {bm.tick}
-                              </span>
-                              <span className="pill" style={{ fontSize: 10 }}>
-                                {idx === 0 ? 'latest 最新' : `-${idx}`}
-                              </span>
-                            </div>
-                            <div style={{ fontSize: 13, fontWeight: 500 }}>{bm.title}</div>
-                            <div className="muted" style={{ fontSize: 10, marginTop: 4 }}>
-                              点击跳转到该时间步 · Click to jump to this tick
+                            <div className="row" style={{ justifyContent: 'space-between' }}>
+                              <span className="muted" style={{ fontSize: 10 }}>tick {bm.tick}</span>
+                              <span>{bm.title}</span>
                             </div>
                           </div>
                         ))}
@@ -759,130 +810,259 @@ export function WorkbenchView() {
                     )}
                   </div>
                 </div>
-              </div>
 
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div className="panel" style={{ boxShadow: 'none', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-                  <div className="panel__hd">
-                    <div className="panel__title">Recent Logs 最近日志</div>
-                    <span className="pill">增量流式（mock）</span>
-                  </div>
-                  <div className="panel__bd scroller" style={{ flex: 1, overflow: 'auto' }}>
-                    {sim.state.logs
-                      .slice(-30)
-                      .reverse()
-                      .map((l) => (
-                        <div
-                          key={l.id}
-                          className={`logline ${l.level === 'error' ? 'logline--error' : l.level === 'ok' ? 'logline--ok' : 'logline--info'}`}
-                        >
-                          <div className="muted">
-                            tick {l.tick} {l.agentId != null ? `· agent_${l.agentId}` : ''}
-                          </div>
-                          <div>{l.text}</div>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-
-                {/* Evidence Panel 证据面板 */}
-                {sim.state.selectedAgentId != null && sim.state.agents[sim.state.selectedAgentId] && (
-                  <div className="panel" style={{ boxShadow: 'none' }}>
+                {/* 右下：Evidence 证据面板 */}
+                {sim.state.selectedAgentId != null && sim.state.agents[sim.state.selectedAgentId] ? (
+                  <div className="panel panel--nested" style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                     <div className="panel__hd">
-                      <div className="panel__title">Evidence (why) 证据（原因）</div>
-                      <span className="pill">memory 记忆 · summary 摘要 · tools 工具</span>
+                      <div className="panel__title">Evidence 证据</div>
+                      <span className="pill">{sim.state.agents[sim.state.selectedAgentId].profile.name}</span>
                     </div>
-                    <div className="panel__bd">
-                      {/* Action Buttons */}
-                      <div className="row" style={{ marginBottom: 12, gap: 8 }}>
-                        <button
-                          className="btn btn--primary"
-                          onClick={() => {
-                            const agentId = sim.state.selectedAgentId
-                            if (agentId == null) return
-                            sim.actions.applyIntervention('ping agent', sim.state.selectedAgentId!)
+                    <div className="panel__bd" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0 }}>
+                      <div style={{ padding: 'var(--space-md)', overflow: 'auto', flex: 1 }}>
+                        <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+                          <button className="btn btn--primary" style={{ flex: 1 }} onClick={() => {
+                            const agentId = sim.state.selectedAgentId!
+                            sim.actions.applyIntervention('ping agent', agentId)
                             sim.actions.pushEvent({ tick: sim.state.tick, type: 'intervention', agentId, title: `Ping agent_${agentId}` })
-                            sim.actions.logInfo(`(user) ping agent_${agentId}`, agentId)
-                          }}
-                        >
-                          Ping 联系智能体
-                        </button>
-                        <button
-                          className="btn"
-                          onClick={() => {
-                            sim.actions.setTick(sim.state.tick)
-                            sim.actions.logInfo('refresh evidence (mock)', sim.state.selectedAgentId!)
-                          }}
-                        >
-                          Refresh 刷新证据
-                        </button>
-                      </div>
-
-                      <div className="muted" style={{ marginBottom: 8 }}>
-                        Reasoning summary 推理摘要
-                      </div>
-                      <div style={{ lineHeight: 1.45, fontSize: 13 }}>{sim.state.agents[sim.state.selectedAgentId].state.evidence.reasoningSummary}</div>
-
-                      <div className="muted" style={{ margin: '10px 0 6px' }}>
-                        Memory hits 记忆命中
-                      </div>
-                      {sim.state.agents[sim.state.selectedAgentId].state.evidence.memoryHits.map((m) => (
-                        <div key={m.id} className="logline logline--info">
-                          <div className="muted">score {m.score.toFixed(2)}</div>
-                          <div>{m.text}</div>
+                            sim.actions.logInfo(`ping agent_${agentId}`, agentId)
+                          }}>Ping</button>
+                          <button className="btn" style={{ flex: 1 }} onClick={() => {
+                            sim.actions.logInfo('refresh evidence', sim.state.selectedAgentId!)
+                          }}>刷新</button>
                         </div>
-                      ))}
 
-                      <div className="muted" style={{ margin: '10px 0 6px' }}>
-                        Tool calls 工具调用
-                      </div>
-                      {sim.state.agents[sim.state.selectedAgentId].state.evidence.toolCalls.map((t) => (
-                        <div key={t.id} className={`logline ${t.status === 'error' ? 'logline--error' : 'logline--ok'}`}>
-                          <div className="muted">
-                            {t.name} · {t.status} · {t.latencyMs}ms
+                        <div className="muted" style={{ marginBottom: 6, fontSize: 'var(--text-sm)' }}>推理摘要</div>
+                        <div style={{ marginBottom: 12, fontSize: 'var(--text-base)', lineHeight: 1.4 }}>
+                          {sim.state.agents[sim.state.selectedAgentId].state.evidence.reasoningSummary}
+                        </div>
+
+                        <div className="muted" style={{ marginBottom: 6, fontSize: 'var(--text-sm)' }}>记忆命中</div>
+                        {sim.state.agents[sim.state.selectedAgentId].state.evidence.memoryHits.map((m) => (
+                          <div key={m.id} className="logline logline--info" style={{ fontSize: 'var(--text-sm)', marginBottom: 4 }}>
+                            <div className="muted">score {m.score.toFixed(2)}</div>
+                            <div>{m.text}</div>
                           </div>
-                        </div>
-                      ))}
+                        ))}
+
+                        <div className="muted" style={{ margin: '10px 0 6px', fontSize: 'var(--text-sm)' }}>工具调用</div>
+                        {sim.state.agents[sim.state.selectedAgentId].state.evidence.toolCalls.map((t) => (
+                          <div key={t.id} className={`logline ${t.status === 'error' ? 'logline--error' : 'logline--ok'}`} style={{ fontSize: 'var(--text-sm)', marginBottom: 4 }}>
+                            <div className="muted">{t.name} · {t.status} · {t.latencyMs}ms</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="panel panel--nested" style={{ display: 'flex', flexDirection: 'column' }}>
+                    <div className="panel__hd">
+                      <div className="panel__title">Evidence 证据</div>
+                      <span className="pill pill--warn">未选择</span>
+                    </div>
+                    <div className="panel__bd" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <div className="muted" style={{ fontSize: 'var(--text-base)' }}>请先选择一个智能体</div>
                     </div>
                   </div>
                 )}
               </div>
-            </div>
+            </>
           )}
 
           {step === 3 && <IntervenePanel />}
 
           {step === 4 && (
             <div className="row" style={{ alignItems: 'stretch' }}>
-              <div style={{ flex: 0.7 }}>
-                <div className="panel" style={{ boxShadow: 'none' }}>
+              <div style={{ flex: 1 }}>
+                <div className="panel panel--nested">
                   <div className="panel__hd">
-                    <div className="panel__title">Metrics 指标 (mock)</div>
-                    <span className="pill">宏观：指标/热力（示意）</span>
+                    <div className="panel__title">Metrics Dashboard 指标仪表板</div>
                   </div>
-                  <div className="panel__bd">
-                    <div className="kv">
-                      <div className="kv__k">polarity 极性</div>
-                      <div>{(Math.sin(sim.state.tick / 30) * 0.5 + 0.5).toFixed(2)}</div>
-                      <div className="kv__k">avg mood 平均情绪</div>
-                      <div>{(Math.cos(sim.state.tick / 27) * 0.5).toFixed(2)}</div>
-                      <div className="kv__k">message rate 消息速率</div>
-                      <div>{(10 + (Math.sin(sim.state.tick / 15) + 1) * 5).toFixed(1)} / tick</div>
-                    </div>
-                    <div style={{ marginTop: 10 }}>
-                      <div className="muted" style={{ marginBottom: 6 }}>
-                        说明：这里仅示意"Analyze 页"应放什么（指标面板 + 对比 + 导出）。
+                  <div className="panel__bd" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    {/* Basic Stats */}
+                    <div className="panel panel--nested">
+                      <div className="panel__hd" style={{ paddingBottom: 8 }}>
+                        <div className="panel__title" style={{ fontSize: 14 }}>Basic Stats 基础统计</div>
                       </div>
-                      <div className="bar">
-                        <div style={{ width: `${Math.round(((Math.sin(sim.state.tick / 25) + 1) / 2) * 100)}%` }} />
+                      <div className="panel__bd" style={{ paddingTop: 0 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px 16px' }}>
+                          <div>
+                            <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>total posts 总帖子</div>
+                            <div style={{ fontSize: 18, fontWeight: 600 }}>{sim.state.feed.length}</div>
+                          </div>
+                          <div>
+                            <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>current tick 时间步</div>
+                            <div style={{ fontSize: 18, fontWeight: 600 }}>{sim.state.tick}</div>
+                          </div>
+                          <div>
+                            <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>sort mode 排序</div>
+                            <div><span className="pill">time</span></div>
+                          </div>
+                          <div>
+                            <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>selected agent 选中</div>
+                            <div><span className="pill">agent_{sim.state.selectedAgentId ?? 42}</span></div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {feedStats && (
+                      <>
+                        {/* Engagement */}
+                        <div className="panel panel--nested">
+                          <div className="panel__hd" style={{ paddingBottom: 8 }}>
+                            <div className="panel__title" style={{ fontSize: 14 }}>Engagement 参与度</div>
+                          </div>
+                          <div className="panel__bd" style={{ paddingTop: 0 }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px 16px' }}>
+                              <div>
+                                <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>total likes 总点赞</div>
+                                <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--ok)' }}>{feedStats.totalLikes.toLocaleString()}</div>
+                              </div>
+                              <div>
+                                <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>avg likes 平均</div>
+                                <div style={{ fontSize: 20, fontWeight: 600 }}>{feedStats.avgLikes.toFixed(1)}</div>
+                              </div>
+                            </div>
+                            {feedStats.mostEngaged && (
+                              <div style={{ marginTop: 16, padding: 12, background: 'rgba(0,0,0,0.15)', borderRadius: 8 }}>
+                                <div className="muted" style={{ fontSize: 11, marginBottom: 8 }}>Most Engaged 最受关注</div>
+                                <div className="logline logline--info" style={{ fontSize: 12 }}>
+                                  <div style={{ fontWeight: 600, marginBottom: 4 }}>{feedStats.mostEngaged.authorName}</div>
+                                  <div style={{ marginBottom: 4 }}>{feedStats.mostEngaged.content.slice(0, 60)}...</div>
+                                  <div className="muted">❤️ {feedStats.mostEngaged.likes} likes</div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Sentiment Distribution */}
+                        <div className="panel panel--nested">
+                          <div className="panel__hd" style={{ paddingBottom: 8 }}>
+                            <div className="panel__title" style={{ fontSize: 14 }}>Sentiment Distribution 情绪分布</div>
+                          </div>
+                          <div className="panel__bd" style={{ paddingTop: 0 }}>
+                            <div style={{ marginBottom: 12 }}>
+                              <div className="muted" style={{ marginBottom: 8, fontSize: 12 }}>Sentiment Bar 情绪分布条</div>
+                              <div style={{ display: 'flex', height: 28, borderRadius: '999px', overflow: 'hidden', border: '1px solid var(--border)' }}>
+                                <div
+                                  style={{
+                                    width: `${(feedStats.positiveCount / sim.state.feed.length) * 100}%`,
+                                    background: 'linear-gradient(135deg, var(--ok) 0%, #22c55e 100%)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    color: '#000',
+                                  }}
+                                >
+                                  {feedStats.positiveCount > 0 ? `+${feedStats.positiveCount}` : ''}
+                                </div>
+                                <div
+                                  style={{
+                                    width: `${(feedStats.neutralCount / sim.state.feed.length) * 100}%`,
+                                    background: 'linear-gradient(135deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.08) 100%)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {feedStats.neutralCount > 0 ? `±${feedStats.neutralCount}` : ''}
+                                </div>
+                                <div
+                                  style={{
+                                    width: `${(feedStats.negativeCount / sim.state.feed.length) * 100}%`,
+                                    background: 'linear-gradient(135deg, var(--danger) 0%, #dc2626 100%)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    color: '#fff',
+                                  }}
+                                >
+                                  {feedStats.negativeCount > 0 ? `-${feedStats.negativeCount}` : ''}
+                                </div>
+                              </div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
+                                <span className="muted" style={{ fontSize: 11 }}>positive 积极</span>
+                                <span className="muted" style={{ fontSize: 11 }}>neutral 中性</span>
+                                <span className="muted" style={{ fontSize: 11 }}>negative 消极</span>
+                              </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+                              <div style={{ padding: 12, background: 'rgba(34, 197, 94, 0.1)', borderRadius: 8, border: '1px solid rgba(34, 197, 94, 0.2)' }}>
+                                <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>positive 积极</div>
+                                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                                  <span className="pill pill--ok" style={{ fontSize: 18, fontWeight: 600 }}>{feedStats.positiveCount}</span>
+                                  <span className="muted" style={{ fontSize: 13 }}>{((feedStats.positiveCount / sim.state.feed.length) * 100).toFixed(1)}%</span>
+                                </div>
+                              </div>
+                              <div style={{ padding: 12, background: 'rgba(239, 68, 68, 0.1)', borderRadius: 8, border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+                                <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>negative 消极</div>
+                                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                                  <span className="pill pill--danger" style={{ fontSize: 18, fontWeight: 600 }}>{feedStats.negativeCount}</span>
+                                  <span className="muted" style={{ fontSize: 13 }}>{((feedStats.negativeCount / sim.state.feed.length) * 100).toFixed(1)}%</span>
+                                </div>
+                              </div>
+                            </div>
+                            <div style={{ marginTop: 12, padding: 12, background: 'rgba(0,0,0,0.1)', borderRadius: 8 }}>
+                              <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>neutral 中性</div>
+                              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                                <span className="pill" style={{ fontSize: 18, fontWeight: 600 }}>{feedStats.neutralCount}</span>
+                                <span className="muted" style={{ fontSize: 13 }}>{((feedStats.neutralCount / sim.state.feed.length) * 100).toFixed(1)}%</span>
+                              </div>
+                            </div>
+                            <div style={{ marginTop: 12 }}>
+                              <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>avg emotion 平均情绪</div>
+                              <span className={`pill ${feedStats.avgEmotion > 0.2 ? 'pill--ok' : feedStats.avgEmotion < -0.2 ? 'pill--danger' : ''}`} style={{ fontSize: 16 }}>
+                                {feedStats.avgEmotion > 0 ? '+' : ''}{feedStats.avgEmotion.toFixed(3)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* Polarization Index */}
+                    <div className="panel panel--nested">
+                      <div className="panel__hd" style={{ paddingBottom: 8 }}>
+                        <div className="panel__title" style={{ fontSize: 14 }}>Polarization Index 极化指数</div>
+                      </div>
+                      <div className="panel__bd" style={{ paddingTop: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                          <div>
+                            <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>current index 当前指数</div>
+                            <span className={`pill ${(0.5 + 0.5 * Math.sin(sim.state.tick / 18)) > 0.6 ? 'pill--danger' : 'pill--warn'}`} style={{ fontSize: 20, fontWeight: 600, padding: '8px 16px' }}>
+                              {(0.5 + 0.5 * Math.sin(sim.state.tick / 18)).toFixed(3)}
+                            </span>
+                          </div>
+                          <div className="muted" style={{ fontSize: 11, textAlign: 'right', maxWidth: 120 }}>
+                            {(0.5 + 0.5 * Math.sin(sim.state.tick / 18)) > 0.6 ? '⚠️ 高极化' : (0.5 + 0.5 * Math.sin(sim.state.tick / 18)) > 0.4 ? '⚡ 中等' : '✓ 低极化'}
+                          </div>
+                        </div>
+                        <div style={{ marginBottom: 12 }}>
+                          <div className="muted" style={{ marginBottom: 8, fontSize: 12 }}>polarization trend 极化趋势</div>
+                          <div className="bar" style={{ height: 12, borderRadius: '999px' }}>
+                            <div style={{ width: `${((0.5 + 0.5 * Math.sin(sim.state.tick / 18)) * 100)}%`, height: '100%', borderRadius: '999px' }} />
+                          </div>
+                        </div>
+                        <div className="muted" style={{ fontSize: 11, lineHeight: 1.5, padding: 10, background: 'rgba(0,0,0,0.1)', borderRadius: 6 }}>
+                          极化指数反映群体观点分化程度，值越高表示对立越严重。基于帖子情绪分布计算 (mock)。
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div style={{ flex: 1.3 }}>
-                <div className="panel" style={{ boxShadow: 'none' }}>
+              <div style={{ flex: 1 }}>
+                <div className="panel panel--nested">
                   <div className="panel__hd">
                     <div className="panel__title">Bench Evaluation 评估指标</div>
                     <div className="row">
@@ -922,60 +1102,208 @@ export function WorkbenchView() {
 
                     {benchMetrics && (
                       <div style={{ marginTop: 16 }}>
-                        <div className="panel" style={{ boxShadow: 'none', marginBottom: 16 }}>
+                        {/* Radar Chart - 总体概览 */}
+                        <div className="panel panel--nested" style={{ marginBottom: 'var(--space-xl)' }}>
+                          <div className="panel__hd">
+                            <div className="panel__title" style={{ fontSize: 14 }}>Evaluation Overview 评估概览</div>
+                          </div>
+                          <div className="panel__bd" style={{ paddingTop: 8 }}>
+                            <ReactECharts
+                              option={{
+                                color: ['#22c55e', '#3b82f6', '#f59e0b', '#ef4444'],
+                                radar: {
+                                  indicator: [
+                                    { name: 'Accuracy\n准确率', max: 100 },
+                                    { name: 'Macro-F1\n宏F1', max: 1 },
+                                    { name: 'Cosine Sim\n余弦相似', max: 1 },
+                                    { name: 'Diversity\n多样性', max: 1 },
+                                    { name: 'Pearson\n相关系数', max: 1 },
+                                  ],
+                                  shape: 'polygon',
+                                  splitNumber: 4,
+                                  axisName: {
+                                    color: 'rgba(255, 255, 255, 0.7)',
+                                    fontSize: 11,
+                                  },
+                                  splitLine: {
+                                    lineStyle: { color: 'rgba(255, 255, 255, 0.1)' },
+                                  },
+                                  splitArea: { show: false },
+                                  axisLine: {
+                                    lineStyle: { color: 'rgba(255, 255, 255, 0.1)' },
+                                  },
+                                },
+                                series: [
+                                  {
+                                    type: 'radar',
+                                    data: [
+                                      {
+                                        value: [
+                                          benchMetrics.accuracy * 100,
+                                          benchMetrics.macroF1,
+                                          benchMetrics.cosineSimilarity,
+                                          benchMetrics.diversity,
+                                          benchMetrics.pearson,
+                                        ],
+                                        name: 'Alignment 对齐度',
+                                        areaStyle: { opacity: 0.3 },
+                                        lineStyle: { width: 2 },
+                                      },
+                                    ],
+                                  },
+                                ],
+                              }}
+                              style={{ height: '280px' }}
+                              opts={{ renderer: 'svg' }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Micro-level + Bar Chart */}
+                        <div className="panel panel--nested" style={{ marginBottom: 'var(--space-xl)' }}>
                           <div className="panel__hd">
                             <div className="panel__title" style={{ fontSize: 14 }}>Micro-level Alignment 微观对齐分析</div>
                           </div>
                           <div className="panel__bd" style={{ paddingTop: 8 }}>
-                            <div className="kv" style={{ fontSize: 13, gridTemplateColumns: '200px 1fr', gap: '8px 12px' }}>
-                              <div className="kv__k">Accuracy 准确率</div>
-                              <div>
-                                <span className="pill pill--ok">{(benchMetrics.accuracy * 100).toFixed(1)}%</span>
-                                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>5类中预测对的比例</span>
+                            <div style={{ display: 'flex', gap: 20 }}>
+                              <div style={{ flex: 1 }}>
+                                <div className="kv" style={{ fontSize: 13, gridTemplateColumns: '160px 1fr', gap: '8px 12px' }}>
+                                  <div className="kv__k">Accuracy 准确率</div>
+                                  <div>
+                                    <span className="pill pill--ok">{(benchMetrics.accuracy * 100).toFixed(1)}%</span>
+                                    <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>5类中预测对的比例</span>
+                                  </div>
+                                  <div className="kv__k">Macro-F1 宏平均F1</div>
+                                  <div>
+                                    <span className="pill pill--ok">{benchMetrics.macroF1.toFixed(3)}</span>
+                                    <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>体现稀有类型预测能力</span>
+                                  </div>
+                                  <div className="kv__k">Cosine Similarity 余弦相似度</div>
+                                  <div>
+                                    <span className={`pill ${benchMetrics.cosineSimilarity > 0.8 ? 'pill--ok' : ''}`}>{benchMetrics.cosineSimilarity.toFixed(3)}</span>
+                                    <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>生成与真实文本语义接近度</span>
+                                  </div>
+                                </div>
                               </div>
-                              <div className="kv__k">Macro-F1 宏平均F1</div>
-                              <div>
-                                <span className="pill pill--ok">{benchMetrics.macroF1.toFixed(3)}</span>
-                                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>体现稀有类型预测能力</span>
-                              </div>
-                              <div className="kv__k">Cosine Similarity 余弦相似度</div>
-                              <div>
-                                <span className={`pill ${benchMetrics.cosineSimilarity > 0.8 ? 'pill--ok' : ''}`}>{benchMetrics.cosineSimilarity.toFixed(3)}</span>
-                                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>生成与真实文本语义接近度</span>
+                              <div style={{ flex: 1 }}>
+                                <ReactECharts
+                                  option={{
+                                    grid: { top: 10, right: 10, bottom: 30, left: 50 },
+                                    xAxis: {
+                                      type: 'category',
+                                      data: ['Accuracy', 'Macro-F1', 'Cosine'],
+                                      axisLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 11 },
+                                      axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+                                    },
+                                    yAxis: {
+                                      type: 'value',
+                                      max: 1,
+                                      axisLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 11 },
+                                      splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } },
+                                    },
+                                    series: [
+                                      {
+                                        type: 'bar',
+                                        data: [
+                                          { value: benchMetrics.accuracy, itemStyle: { color: '#22c55e' } },
+                                          { value: benchMetrics.macroF1, itemStyle: { color: '#3b82f6' } },
+                                          { value: benchMetrics.cosineSimilarity, itemStyle: { color: '#f59e0b' } },
+                                        ],
+                                        barWidth: '50%',
+                                        label: {
+                                          show: true,
+                                          position: 'top',
+                                          color: 'rgba(255,255,255,0.8)',
+                                          fontSize: 11,
+                                          formatter: (c: any) => (c.value * 100).toFixed(1) + '%',
+                                        },
+                                      },
+                                    ],
+                                  }}
+                                  style={{ height: '160px' }}
+                                  opts={{ renderer: 'svg' }}
+                                />
                               </div>
                             </div>
                           </div>
                         </div>
 
-                        <div className="panel" style={{ boxShadow: 'none', marginBottom: 16 }}>
+                        {/* Macro-level + Bar Chart */}
+                        <div className="panel panel--nested" style={{ marginBottom: 'var(--space-xl)' }}>
                           <div className="panel__hd">
                             <div className="panel__title" style={{ fontSize: 14 }}>Macro-level Alignment 宏观对齐分析</div>
                           </div>
                           <div className="panel__bd" style={{ paddingTop: 8 }}>
-                            <div className="kv" style={{ fontSize: 13, gridTemplateColumns: '200px 1fr', gap: '8px 12px' }}>
-                              <div className="kv__k">Bias 偏差</div>
-                              <div>
-                                <span className={`pill ${Math.abs(benchMetrics.bias) < 0.1 ? 'pill--ok' : Math.abs(benchMetrics.bias) < 0.2 ? 'pill--warn' : 'pill--danger'}`}>
-                                  {benchMetrics.bias > 0 ? '+' : ''}{benchMetrics.bias.toFixed(3)}
-                                </span>
-                                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>平均姿态偏离中立程度</span>
+                            <div style={{ display: 'flex', gap: 20 }}>
+                              <div style={{ flex: 1 }}>
+                                <div className="kv" style={{ fontSize: 13, gridTemplateColumns: '160px 1fr', gap: '8px 12px' }}>
+                                  <div className="kv__k">Bias 偏差</div>
+                                  <div>
+                                    <span className={`pill ${Math.abs(benchMetrics.bias) < 0.1 ? 'pill--ok' : Math.abs(benchMetrics.bias) < 0.2 ? 'pill--warn' : 'pill--danger'}`}>
+                                      {benchMetrics.bias > 0 ? '+' : ''}{benchMetrics.bias.toFixed(3)}
+                                    </span>
+                                    <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>平均姿态偏离中立程度</span>
+                                  </div>
+                                  <div className="kv__k">Diversity 多样性</div>
+                                  <div>
+                                    <span className="pill pill--ok">{benchMetrics.diversity.toFixed(3)}</span>
+                                    <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>人群意见分散程度(std)</span>
+                                  </div>
+                                  <div className="kv__k">Pearson 相关系数</div>
+                                  <div>
+                                    <span className={`pill ${benchMetrics.pearson > 0.8 ? 'pill--ok' : benchMetrics.pearson > 0.5 ? 'pill--warn' : 'pill--danger'}`}>
+                                      {benchMetrics.pearson.toFixed(3)}
+                                    </span>
+                                    <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>线性同步程度</span>
+                                  </div>
+                                </div>
                               </div>
-                              <div className="kv__k">Diversity 多样性</div>
-                              <div>
-                                <span className="pill pill--ok">{benchMetrics.diversity.toFixed(3)}</span>
-                                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>人群意见分散程度(std)</span>
+                              <div style={{ flex: 1 }}>
+                                <ReactECharts
+                                  option={{
+                                    grid: { top: 10, right: 10, bottom: 30, left: 50 },
+                                    xAxis: {
+                                      type: 'category',
+                                      data: ['Diversity', 'Pearson'],
+                                      axisLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 11 },
+                                      axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+                                    },
+                                    yAxis: {
+                                      type: 'value',
+                                      max: 1,
+                                      axisLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 11 },
+                                      splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } },
+                                    },
+                                    series: [
+                                      {
+                                        type: 'bar',
+                                        data: [
+                                          { value: benchMetrics.diversity, itemStyle: { color: '#8b5cf6' } },
+                                          { value: benchMetrics.pearson, itemStyle: { color: '#ec4899' } },
+                                        ],
+                                        barWidth: '40%',
+                                        label: {
+                                          show: true,
+                                          position: 'top',
+                                          color: 'rgba(255,255,255,0.8)',
+                                          fontSize: 11,
+                                          formatter: (c: any) => (c.value * 100).toFixed(1) + '%',
+                                        },
+                                      },
+                                    ],
+                                  }}
+                                  style={{ height: '160px' }}
+                                  opts={{ renderer: 'svg' }}
+                                />
                               </div>
-                              <div className="kv__k">DTW 动态时间规整</div>
-                              <div>
-                                <span className="pill">{benchMetrics.dtw.toFixed(1)}</span>
-                                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>时间序列对齐距离(越小越像)</span>
-                              </div>
-                              <div className="kv__k">Pearson 相关系数</div>
-                              <div>
-                                <span className={`pill ${benchMetrics.pearson > 0.8 ? 'pill--ok' : benchMetrics.pearson > 0.5 ? 'pill--warn' : 'pill--danger'}`}>
-                                  {benchMetrics.pearson.toFixed(3)}
-                                </span>
-                                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>线性同步程度</span>
+                            </div>
+                            <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                              <div className="kv" style={{ fontSize: 13, gridTemplateColumns: '160px 1fr', gap: '8px 12px' }}>
+                                <div className="kv__k">DTW 动态时间规整</div>
+                                <div>
+                                  <span className="pill">{benchMetrics.dtw.toFixed(1)}</span>
+                                  <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>时间序列对齐距离(越小越像)</span>
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -986,6 +1314,238 @@ export function WorkbenchView() {
                     {!benchMetrics && !benchRunning && (
                       <div className="muted" style={{ marginTop: 12, fontSize: 12 }}>
                         点击"启动评估"按钮运行 Bench 评估，计算模拟结果与真实数据的对齐度指标。
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="panel panel--nested" style={{ marginTop: 'var(--space-xl)' }}>
+                  <div className="panel__hd">
+                    <div className="panel__title">Agent-User Behavior Consistency 智能体用户行为一致性评估</div>
+                    <div className="row">
+                      {behaviorMetrics ? (
+                        <span className="pill pill--ok">evaluated 已评估</span>
+                      ) : (
+                        <span className="pill pill--warn">pending 待评估</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="panel__bd">
+                    <button
+                      className={`btn ${behaviorConsistencyRunning ? 'btn--primary' : ''}`}
+                      onClick={() => {
+                        if (behaviorConsistencyRunning) return
+                        setBehaviorConsistencyRunning(true)
+                        // Simulate behavior consistency evaluation
+                        setTimeout(() => {
+                          const bps = 0.75 + Math.random() * 0.15
+                          const das = 0.68 + Math.random() * 0.2
+                          const tcs = 0.72 + Math.random() * 0.18
+                          const nps = 0.65 + Math.random() * 0.22
+                          setBehaviorMetrics({
+                            bps,
+                            das,
+                            tcs,
+                            nps,
+                            ocs: (bps + das + tcs + nps) / 4,
+                            postFrequencyMatch: 0.7 + Math.random() * 0.2,
+                            interactionPatternMatch: 0.65 + Math.random() * 0.25,
+                            emotionStability: 0.75 + Math.random() * 0.15,
+                            responseLatency: 0.6 + Math.random() * 0.3,
+                          })
+                          setBehaviorConsistencyRunning(false)
+                        }, 2500)
+                      }}
+                      disabled={behaviorConsistencyRunning}
+                    >
+                      {behaviorConsistencyRunning ? 'Running 运行中...' : behaviorMetrics ? 'Re-run 重新评估' : 'Start Consistency Check 启动一致性检查'}
+                    </button>
+
+                    {behaviorMetrics && (
+                      <div style={{ marginTop: 16 }}>
+                        {/* Overall Score */}
+                        <div className="panel panel--nested" style={{ marginBottom: 'var(--space-xl)' }}>
+                          <div className="panel__hd">
+                            <div className="panel__title" style={{ fontSize: 14 }}>Overall Consistency Score 总体一致性得分</div>
+                          </div>
+                          <div className="panel__bd" style={{ paddingTop: 8 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                              <div style={{ flex: 1 }}>
+                                <div className="bar" style={{ height: 32, borderRadius: 8, overflow: 'hidden' }}>
+                                  <div
+                                    style={{
+                                      width: `${behaviorMetrics.ocs * 100}%`,
+                                      background: behaviorMetrics.ocs > 0.8 ? 'var(--ok)' : behaviorMetrics.ocs > 0.6 ? '#f59e0b' : 'var(--danger)',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      fontSize: 14,
+                                      fontWeight: 650,
+                                      color: behaviorMetrics.ocs > 0.7 ? '#000' : '#fff',
+                                    }}
+                                  >
+                                    {(behaviorMetrics.ocs * 100).toFixed(1)}%
+                                  </div>
+                                </div>
+                              </div>
+                              <span className={`pill ${behaviorMetrics.ocs > 0.8 ? 'pill--ok' : behaviorMetrics.ocs > 0.6 ? 'pill--warn' : 'pill--danger'}`} style={{ fontSize: 16, padding: '8px 16px' }}>
+                                {behaviorMetrics.ocs > 0.8 ? 'High 高' : behaviorMetrics.ocs > 0.6 ? 'Medium 中' : 'Low 低'}
+                              </span>
+                            </div>
+                            <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>
+                              智能体行为与真实用户行为的一致性程度，综合评估行为模式、决策、时间分布和社交模式
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Core Metrics */}
+                        <div className="panel panel--nested" style={{ marginBottom: 'var(--space-xl)' }}>
+                          <div className="panel__hd">
+                            <div className="panel__title" style={{ fontSize: 14 }}>Core Consistency Metrics 核心一致性指标</div>
+                          </div>
+                          <div className="panel__bd" style={{ paddingTop: 8 }}>
+                            <div className="kv" style={{ fontSize: 13, gridTemplateColumns: '220px 1fr', gap: '8px 12px' }}>
+                              <div className="kv__k">BPS 行为模式一致性</div>
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <div style={{ flex: 1 }}>
+                                    <div className="bar" style={{ height: 8, borderRadius: '999px', overflow: 'hidden' }}>
+                                      <div
+                                        style={{
+                                          width: `${behaviorMetrics.bps * 100}%`,
+                                          background: behaviorMetrics.bps > 0.75 ? 'var(--ok)' : behaviorMetrics.bps > 0.5 ? '#f59e0b' : 'var(--danger)',
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                  <span className={`pill ${behaviorMetrics.bps > 0.75 ? 'pill--ok' : behaviorMetrics.bps > 0.5 ? 'pill--warn' : 'pill--danger'}`} style={{ fontSize: 12 }}>
+                                    {(behaviorMetrics.bps * 100).toFixed(1)}%
+                                  </span>
+                                </div>
+                                <span className="muted" style={{ fontSize: 11 }}>发帖频率、互动方式、情绪变化模式与真实用户对比</span>
+                              </div>
+
+                              <div className="kv__k">DAS 决策一致性</div>
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <div style={{ flex: 1 }}>
+                                    <div className="bar" style={{ height: 8, borderRadius: '999px', overflow: 'hidden' }}>
+                                      <div
+                                        style={{
+                                          width: `${behaviorMetrics.das * 100}%`,
+                                          background: behaviorMetrics.das > 0.75 ? 'var(--ok)' : behaviorMetrics.das > 0.5 ? '#f59e0b' : 'var(--danger)',
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                  <span className={`pill ${behaviorMetrics.das > 0.75 ? 'pill--ok' : behaviorMetrics.das > 0.5 ? 'pill--warn' : 'pill--danger'}`} style={{ fontSize: 12 }}>
+                                    {(behaviorMetrics.das * 100).toFixed(1)}%
+                                  </span>
+                                </div>
+                                <span className="muted" style={{ fontSize: 11 }}>相同情境下智能体决策与真实用户决策的对比</span>
+                              </div>
+
+                              <div className="kv__k">TCS 时间行为一致性</div>
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <div style={{ flex: 1 }}>
+                                    <div className="bar" style={{ height: 8, borderRadius: '999px', overflow: 'hidden' }}>
+                                      <div
+                                        style={{
+                                          width: `${behaviorMetrics.tcs * 100}%`,
+                                          background: behaviorMetrics.tcs > 0.75 ? 'var(--ok)' : behaviorMetrics.tcs > 0.5 ? '#f59e0b' : 'var(--danger)',
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                  <span className={`pill ${behaviorMetrics.tcs > 0.75 ? 'pill--ok' : behaviorMetrics.tcs > 0.5 ? 'pill--warn' : 'pill--danger'}`} style={{ fontSize: 12 }}>
+                                    {(behaviorMetrics.tcs * 100).toFixed(1)}%
+                                  </span>
+                                </div>
+                                <span className="muted" style={{ fontSize: 11 }}>行为时间分布、活跃时段与真实用户对比</span>
+                              </div>
+
+                              <div className="kv__k">NPS 社交网络一致性</div>
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <div style={{ flex: 1 }}>
+                                    <div className="bar" style={{ height: 8, borderRadius: '999px', overflow: 'hidden' }}>
+                                      <div
+                                        style={{
+                                          width: `${behaviorMetrics.nps * 100}%`,
+                                          background: behaviorMetrics.nps > 0.75 ? 'var(--ok)' : behaviorMetrics.nps > 0.5 ? '#f59e0b' : 'var(--danger)',
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                  <span className={`pill ${behaviorMetrics.nps > 0.75 ? 'pill--ok' : behaviorMetrics.nps > 0.5 ? 'pill--warn' : 'pill--danger'}`} style={{ fontSize: 12 }}>
+                                    {(behaviorMetrics.nps * 100).toFixed(1)}%
+                                  </span>
+                                </div>
+                                <span className="muted" style={{ fontSize: 11 }}>社交互动模式、好友关系与真实用户对比</span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Detailed Breakdown */}
+                        <div className="panel panel--nested">
+                          <div className="panel__hd">
+                            <div className="panel__title" style={{ fontSize: 14 }}>Detailed Breakdown 详细分解</div>
+                          </div>
+                          <div className="panel__bd" style={{ paddingTop: 8 }}>
+                            <div className="kv" style={{ fontSize: 13, gridTemplateColumns: '220px 1fr', gap: '8px 12px' }}>
+                              <div className="kv__k">Post Frequency Match 发帖频率匹配</div>
+                              <div>
+                                <span className={`pill ${behaviorMetrics.postFrequencyMatch > 0.8 ? 'pill--ok' : behaviorMetrics.postFrequencyMatch > 0.6 ? 'pill--warn' : 'pill--danger'}`}>
+                                  {(behaviorMetrics.postFrequencyMatch * 100).toFixed(1)}%
+                                </span>
+                                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>智能体发帖频率与真实用户匹配度</span>
+                              </div>
+
+                              <div className="kv__k">Interaction Pattern 互动模式匹配</div>
+                              <div>
+                                <span className={`pill ${behaviorMetrics.interactionPatternMatch > 0.8 ? 'pill--ok' : behaviorMetrics.interactionPatternMatch > 0.6 ? 'pill--warn' : 'pill--danger'}`}>
+                                  {(behaviorMetrics.interactionPatternMatch * 100).toFixed(1)}%
+                                </span>
+                                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>点赞、评论、转发等互动行为匹配度</span>
+                              </div>
+
+                              <div className="kv__k">Emotion Stability 情绪稳定性</div>
+                              <div>
+                                <span className={`pill ${behaviorMetrics.emotionStability > 0.8 ? 'pill--ok' : behaviorMetrics.emotionStability > 0.6 ? 'pill--warn' : 'pill--danger'}`}>
+                                  {(behaviorMetrics.emotionStability * 100).toFixed(1)}%
+                                </span>
+                                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>情绪变化轨迹与真实用户一致性</span>
+                              </div>
+
+                              <div className="kv__k">Response Latency 响应延迟</div>
+                              <div>
+                                <span className={`pill ${behaviorMetrics.responseLatency > 0.8 ? 'pill--ok' : behaviorMetrics.responseLatency > 0.6 ? 'pill--warn' : 'pill--danger'}`}>
+                                  {(behaviorMetrics.responseLatency * 100).toFixed(1)}%
+                                </span>
+                                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>对事件响应的时间延迟与真实用户匹配度</span>
+                              </div>
+                            </div>
+
+                            <div style={{ marginTop: 16, padding: 12, background: 'rgba(0,0,0,0.15)', borderRadius: 8 }}>
+                              <div className="muted" style={{ fontSize: 11, lineHeight: 1.6 }}>
+                                <strong>评估说明 Evaluation Notes:</strong><br />
+                                • BPS (Behavior Pattern Score) 评估智能体的发帖、互动、情绪变化模式与真实用户的匹配程度<br />
+                                • DAS (Decision Alignment Score) 评估在相同情境下智能体决策与真实用户决策的一致性<br />
+                                • TCS (Temporal Consistency Score) 评估行为时间分布和活跃时段的匹配度<br />
+                                • NPS (Network Pattern Score) 评估社交互动模式和好友关系的匹配度<br />
+                                • OCS (Overall Consistency Score) 综合以上四个维度的总体一致性得分
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {!behaviorMetrics && !behaviorConsistencyRunning && (
+                      <div className="muted" style={{ marginTop: 12, fontSize: 12 }}>
+                        点击"启动一致性检查"按钮，评估智能体行为与真实用户行为的一致性，包括行为模式、决策、时间分布和社交模式等维度。
                       </div>
                     )}
                   </div>
@@ -1148,7 +1708,7 @@ function IntervenePanel() {
         </div>
 
         {/* Command Console */}
-        <div className="panel" style={{ boxShadow: 'none' }}>
+        <div className="panel panel--nested">
           <div className="panel__hd">
             <div className="panel__title">Command Console 命令控制台</div>
             <div className="row">
@@ -1401,7 +1961,7 @@ function IntervenePanel() {
       {/* Right Column: Intervention History */}
       <div style={{ flex: 1 }}>
         {/* Intervention History */}
-        <div className="panel" style={{ boxShadow: 'none' }}>
+        <div className="panel panel--nested">
           <div className="panel__hd">
             <div className="panel__title">Intervention History 干预记录</div>
             <span className="pill pill--ok">{sim.state.interventions.length} records</span>

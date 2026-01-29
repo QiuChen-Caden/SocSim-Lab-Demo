@@ -46,8 +46,6 @@ const EXAMPLE_POSTS = [
 export function FeedView() {
   const sim = useSim()
   const [mode, setMode] = useState<SortMode>('time')
-  const [text, setText] = useState('分享你对当前事件的看法... Share your thoughts on current events...')
-  const [agentInput, setAgentInput] = useState('')
   const [localSelectedId, setLocalSelectedId] = useState<number>(sim.state.selectedAgentId ?? 42)
 
   // Sync with sim state
@@ -59,14 +57,6 @@ export function FeedView() {
     const next = sim.state.selectedAgentId
     if (next != null && next !== localSelectedId) setLocalSelectedId(next)
   }, [localSelectedId, sim.state.selectedAgentId])
-
-  const handleSwitchAgent = (id: number) => {
-    if (Number.isFinite(id) && sim.state.agents[id]) {
-      sim.actions.selectAgent(id)
-      setLocalSelectedId(id)
-      setAgentInput('')
-    }
-  }
 
   const feed = useMemo(() => {
     const arr = [...sim.state.feed]
@@ -114,93 +104,9 @@ export function FeedView() {
         </div>
 
         <div className="panel__bd">
-          <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
-            <div className="panel__hd">
-              <div className="panel__title">Compose 撰写</div>
-            </div>
-            <div className="panel__bd">
-              {/* Current Agent Info */}
-              <div className="panel" style={{ background: 'rgba(0,0,0,0.15)', padding: 12, borderRadius: 8, marginBottom: 12 }}>
-                <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>Current Agent 当前智能体</div>
-                <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                    {selectedAgent ? (
-                      <>
-                        <span className="pill pill--ok" style={{ fontSize: 13 }}>{selectedAgent.profile.name}</span>
-                        <span className="muted" style={{ fontSize: 12 }}>Group {selectedAgent.profile.group}</span>
-                      </>
-                    ) : (
-                      <span className="pill pill--danger">agent_{selected} (not found)</span>
-                    )}
-                    <span className="muted" style={{ fontSize: 11 }}>ID: {selected}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Switch Agent */}
-              <div className="panel" style={{ background: 'rgba(0,0,0,0.1)', padding: 12, borderRadius: 8, marginBottom: 12 }}>
-                <label className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>Switch Agent 切换智能体</label>
-                <div className="row" style={{ gap: 8 }}>
-                  <input
-                    className="input"
-                    style={{ flex: 1 }}
-                    placeholder="输入 agent ID (如: 42)"
-                    value={agentInput}
-                    onChange={(e) => setAgentInput(e.target.value)}
-                  />
-                  <button
-                    className="btn"
-                    onClick={() => handleSwitchAgent(Number(agentInput))}
-                    disabled={!agentInput.trim()}
-                  >
-                    切换 Switch
-                  </button>
-                </div>
-              </div>
-
-              {/* Compose Post */}
-              <textarea
-                className="textarea"
-                style={{ minHeight: 100, marginBottom: 12 }}
-                placeholder="分享你对当前事件的看法... Share your thoughts on current events..."
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-              <div className="row" style={{ gap: 8 }}>
-                <button
-                  className="btn btn--primary"
-                  style={{ flex: 2 }}
-                  onClick={() => {
-                    const emotion = clamp(Math.sin(sim.state.tick / 12) * 0.9, -1, 1)
-                    sim.actions.pushFeed(selected, text, emotion)
-                    sim.actions.pushEvent({
-                      tick: sim.state.tick,
-                      type: 'message',
-                      agentId: selected,
-                      title: `post by agent_${selected}`,
-                      payload: { mode },
-                    })
-                    sim.actions.logInfo(`agent_${selected}: posted to feed`, selected)
-                    setText('')
-                  }}
-                  disabled={text.trim().length === 0}
-                >
-                  发布 Post as {selectedAgent?.profile.name ?? `agent_${selected}`}
-                </button>
-                <button
-                  className="btn"
-                  style={{ flex: 1 }}
-                  onClick={() => setText('')}
-                >
-                  重置 Reset
-                </button>
-              </div>
-            </div>
-          </div>
-
           {feed.length === 0 ? (
             <>
-              <div className="muted" style={{ marginBottom: 16 }}>暂无帖子（等模拟跑一会儿，或点击 Compose 发布）。No posts yet - wait for simulation or click Compose to post.</div>
+              <div className="muted" style={{ marginBottom: 16 }}>暂无帖子（等模拟跑一会儿）。No posts yet - wait for simulation to generate content.</div>
               <div className="muted" style={{ marginBottom: 12, fontWeight: 650 }}>示例帖子 Example Posts:</div>
               {EXAMPLE_POSTS.map((p, i) => (
                 <div key={`example-${i}`} className="post" style={{ opacity: 0.75 }}>
@@ -252,14 +158,6 @@ export function FeedView() {
                     {p.emotion > 0.2 ? 'positive 积极' : p.emotion < -0.2 ? 'negative 消极' : 'neutral 中性'}
                   </span>
                 </div>
-                <div className="row" style={{ marginTop: 10 }}>
-                  <button className="btn" onClick={() => sim.actions.selectAgent(p.authorId)}>
-                    Inspect author 检查作者
-                  </button>
-                  <button className="btn" onClick={() => sim.actions.setTick(p.tick)}>
-                    Jump time 跳转时间
-                  </button>
-                </div>
               </div>
             ))
           )}
@@ -270,44 +168,58 @@ export function FeedView() {
         <div className="panel__hd">
           <div className="panel__title">Metrics Dashboard 指标仪表板</div>
         </div>
-        <div className="panel__bd">
-          <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
-            <div className="panel__hd">
-              <div className="panel__title">Basic Stats 基础统计</div>
+        <div className="panel__bd" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {/* Basic Stats - Compact Grid */}
+          <div className="panel panel--nested">
+            <div className="panel__hd" style={{ paddingBottom: 8 }}>
+              <div className="panel__title" style={{ fontSize: 14 }}>Basic Stats 基础统计</div>
             </div>
             <div className="panel__bd" style={{ paddingTop: 0 }}>
-              <div className="kv">
-                <div className="kv__k">total posts 总帖子</div>
-                <div>{feed.length}</div>
-                <div className="kv__k">sort mode 排序</div>
-                <div>{mode}</div>
-                <div className="kv__k">current tick 时间步</div>
-                <div>{sim.state.tick}</div>
-                <div className="kv__k">selected agent 选中</div>
-                <div>agent_{selected}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px 16px' }}>
+                <div>
+                  <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>total posts 总帖子</div>
+                  <div style={{ fontSize: 18, fontWeight: 600 }}>{feed.length}</div>
+                </div>
+                <div>
+                  <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>current tick 时间步</div>
+                  <div style={{ fontSize: 18, fontWeight: 600 }}>{sim.state.tick}</div>
+                </div>
+                <div>
+                  <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>sort mode 排序</div>
+                  <div><span className="pill">{mode}</span></div>
+                </div>
+                <div>
+                  <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>selected agent 选中</div>
+                  <div><span className="pill">agent_{selected}</span></div>
+                </div>
               </div>
             </div>
           </div>
 
           {feedStats && (
             <>
-              <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
-                <div className="panel__hd">
-                  <div className="panel__title">Engagement 参与度</div>
+              {/* Engagement - Card Style */}
+              <div className="panel panel--nested">
+                <div className="panel__hd" style={{ paddingBottom: 8 }}>
+                  <div className="panel__title" style={{ fontSize: 14 }}>Engagement 参与度</div>
                 </div>
                 <div className="panel__bd" style={{ paddingTop: 0 }}>
-                  <div className="kv">
-                    <div className="kv__k">total likes 总点赞</div>
-                    <div>{feedStats.totalLikes.toLocaleString()}</div>
-                    <div className="kv__k">avg likes 平均</div>
-                    <div>{feedStats.avgLikes.toFixed(1)}</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px 16px' }}>
+                    <div>
+                      <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>total likes 总点赞</div>
+                      <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--ok)' }}>{feedStats.totalLikes.toLocaleString()}</div>
+                    </div>
+                    <div>
+                      <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>avg likes 平均</div>
+                      <div style={{ fontSize: 20, fontWeight: 600 }}>{feedStats.avgLikes.toFixed(1)}</div>
+                    </div>
                   </div>
                   {feedStats.mostEngaged && (
-                    <div style={{ marginTop: 10 }}>
-                      <div className="muted" style={{ marginBottom: 6, fontSize: 12 }}>Most Engaged 最受关注</div>
-                      <div className="logline logline--info" style={{ fontSize: 11 }}>
-                        <div className="muted">{feedStats.mostEngaged.authorName}</div>
-                        <div>{feedStats.mostEngaged.content.slice(0, 50)}...</div>
+                    <div style={{ marginTop: 16, padding: 12, background: 'rgba(0,0,0,0.15)', borderRadius: 8 }}>
+                      <div className="muted" style={{ fontSize: 11, marginBottom: 8 }}>Most Engaged 最受关注</div>
+                      <div className="logline logline--info" style={{ fontSize: 12 }}>
+                        <div style={{ fontWeight: 600, marginBottom: 4 }}>{feedStats.mostEngaged.authorName}</div>
+                        <div style={{ marginBottom: 4 }}>{feedStats.mostEngaged.content.slice(0, 60)}...</div>
                         <div className="muted">❤️ {feedStats.mostEngaged.likes} likes</div>
                       </div>
                     </div>
@@ -315,106 +227,127 @@ export function FeedView() {
                 </div>
               </div>
 
-              <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
-                <div className="panel__hd">
-                  <div className="panel__title">Sentiment Distribution 情绪分布</div>
+              {/* Sentiment Distribution - Visual Enhanced */}
+              <div className="panel panel--nested">
+                <div className="panel__hd" style={{ paddingBottom: 8 }}>
+                  <div className="panel__title" style={{ fontSize: 14 }}>Sentiment Distribution 情绪分布</div>
                 </div>
                 <div className="panel__bd" style={{ paddingTop: 0 }}>
-                  <div className="kv">
-                    <div className="kv__k">positive 积极</div>
-                    <div>
-                      <span className="pill pill--ok">{feedStats.positiveCount}</span>
-                      <span className="muted" style={{ marginLeft: 8 }}>{((feedStats.positiveCount / feed.length) * 100).toFixed(1)}%</span>
-                    </div>
-                    <div className="kv__k">negative 消极</div>
-                    <div>
-                      <span className="pill pill--danger">{feedStats.negativeCount}</span>
-                      <span className="muted" style={{ marginLeft: 8 }}>{((feedStats.negativeCount / feed.length) * 100).toFixed(1)}%</span>
-                    </div>
-                    <div className="kv__k">neutral 中性</div>
-                    <div>
-                      <span className="pill">{feedStats.neutralCount}</span>
-                      <span className="muted" style={{ marginLeft: 8 }}>{((feedStats.neutralCount / feed.length) * 100).toFixed(1)}%</span>
-                    </div>
-                    <div className="kv__k">avg emotion 平均情绪</div>
-                    <div>
-                      <span className={`pill ${feedStats.avgEmotion > 0.2 ? 'pill--ok' : feedStats.avgEmotion < -0.2 ? 'pill--danger' : ''}`}>
-                        {feedStats.avgEmotion.toFixed(3)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div style={{ marginTop: 10 }}>
-                    <div className="muted" style={{ marginBottom: 6, fontSize: 12 }}>Sentiment Bar 情绪条</div>
-                    <div style={{ display: 'flex', height: 20, borderRadius: '999px', overflow: 'hidden', border: '1px solid var(--border)' }}>
+                  {/* Sentiment Bar - Large Visual */}
+                  <div style={{ marginBottom: 16 }}>
+                    <div className="muted" style={{ marginBottom: 8, fontSize: 12 }}>Sentiment Bar 情绪分布条</div>
+                    <div style={{ display: 'flex', height: 32, borderRadius: '999px', overflow: 'hidden', border: '1px solid var(--border)', position: 'relative' }}>
                       <div
                         style={{
                           width: `${(feedStats.positiveCount / feed.length) * 100}%`,
-                          background: 'var(--ok)',
+                          background: 'linear-gradient(135deg, var(--ok) 0%, var(--ok-dark) 100%)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontSize: 10,
+                          fontSize: 12,
+                          fontWeight: 600,
                           color: '#000',
                         }}
                       >
-                        {feedStats.positiveCount > 0 ? '+' : ''}
+                        {feedStats.positiveCount > 0 ? `+${feedStats.positiveCount}` : ''}
                       </div>
                       <div
                         style={{
                           width: `${(feedStats.neutralCount / feed.length) * 100}%`,
-                          background: 'rgba(255,255,255,0.1)',
+                          background: 'linear-gradient(135deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.08) 100%)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontSize: 10,
+                          fontSize: 12,
+                          fontWeight: 600,
                         }}
                       >
-                        {feedStats.neutralCount > 0 ? '±' : ''}
+                        {feedStats.neutralCount > 0 ? `±${feedStats.neutralCount}` : ''}
                       </div>
                       <div
                         style={{
                           width: `${(feedStats.negativeCount / feed.length) * 100}%`,
-                          background: 'var(--danger)',
+                          background: 'linear-gradient(135deg, var(--danger) 0%, var(--danger-dark) 100%)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontSize: 10,
-                          color: '#000',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: '#fff',
                         }}
                       >
-                        {feedStats.negativeCount > 0 ? '-' : ''}
+                        {feedStats.negativeCount > 0 ? `-${feedStats.negativeCount}` : ''}
                       </div>
                     </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
+                      <span className="muted" style={{ fontSize: 11 }}>positive 积极</span>
+                      <span className="muted" style={{ fontSize: 11 }}>neutral 中性</span>
+                      <span className="muted" style={{ fontSize: 11 }}>negative 消极</span>
+                    </div>
+                  </div>
+
+                  {/* Stats Grid */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+                    <div style={{ padding: 12, background: 'rgba(34, 197, 94, 0.1)',
+border: '1px solid rgba(34, 197, 94, 0.2)',
+borderRadius: '8px' }}>
+                      <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>positive 积极</div>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                        <span className="pill pill--ok" style={{ fontSize: 18, fontWeight: 600 }}>{feedStats.positiveCount}</span>
+                        <span className="muted" style={{ fontSize: 13 }}>{((feedStats.positiveCount / feed.length) * 100).toFixed(1)}%</span>
+                      </div>
+                    </div>
+                    <div style={{ padding: 12, background: 'rgba(239, 68, 68, 0.1)', borderRadius: 8, border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+                      <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>negative 消极</div>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                        <span className="pill pill--danger" style={{ fontSize: 18, fontWeight: 600 }}>{feedStats.negativeCount}</span>
+                        <span className="muted" style={{ fontSize: 13 }}>{((feedStats.negativeCount / feed.length) * 100).toFixed(1)}%</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ marginTop: 12, padding: 12, background: 'rgba(0,0,0,0.1)', borderRadius: 8 }}>
+                    <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>neutral 中性</div>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                      <span className="pill" style={{ fontSize: 18, fontWeight: 600 }}>{feedStats.neutralCount}</span>
+                      <span className="muted" style={{ fontSize: 13 }}>{((feedStats.neutralCount / feed.length) * 100).toFixed(1)}%</span>
+                    </div>
+                  </div>
+                  <div style={{ marginTop: 12 }}>
+                    <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>avg emotion 平均情绪</div>
+                    <span className={`pill ${feedStats.avgEmotion > 0.2 ? 'pill--ok' : feedStats.avgEmotion < -0.2 ? 'pill--danger' : ''}`} style={{ fontSize: 16 }}>
+                      {feedStats.avgEmotion > 0 ? '+' : ''}{feedStats.avgEmotion.toFixed(3)}
+                    </span>
                   </div>
                 </div>
               </div>
             </>
           )}
 
-          <div className="panel" style={{ boxShadow: 'none' }}>
-            <div className="panel__hd">
-              <div className="panel__title">Polarization Index 极化指数</div>
+          {/* Polarization Index - Enhanced Visual */}
+          <div className="panel panel--nested">
+            <div className="panel__hd" style={{ paddingBottom: 8 }}>
+              <div className="panel__title" style={{ fontSize: 14 }}>Polarization Index 极化指数</div>
             </div>
             <div className="panel__bd" style={{ paddingTop: 0 }}>
-              <div className="kv">
-                <div className="kv__k">current index 当前指数</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                 <div>
-                  <span className={`pill ${(0.5 + 0.5 * Math.sin(sim.state.tick / 18)) > 0.6 ? 'pill--danger' : ''}`}>
+                  <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>current index 当前指数</div>
+                  <span className={`pill ${(0.5 + 0.5 * Math.sin(sim.state.tick / 18)) > 0.6 ? 'pill--danger' : 'pill--warn'}`} style={{ fontSize: 20, fontWeight: 600, padding: '8px 16px' }}>
                     {(0.5 + 0.5 * Math.sin(sim.state.tick / 18)).toFixed(3)}
                   </span>
                 </div>
-              </div>
-              <div style={{ marginTop: 10 }}>
-                <div className="muted" style={{ marginBottom: 6, fontSize: 12 }}>polarization trend 极化趋势</div>
-                <div className="bar">
-                  <div style={{ width: `${((0.5 + 0.5 * Math.sin(sim.state.tick / 18)) * 100)}%` }} />
+                <div className="muted" style={{ fontSize: 11, textAlign: 'right', maxWidth: 120 }}>
+                  {(0.5 + 0.5 * Math.sin(sim.state.tick / 18)) > 0.6 ? '⚠️ 高极化' : (0.5 + 0.5 * Math.sin(sim.state.tick / 18)) > 0.4 ? '⚡ 中等' : '✓ 低极化'}
                 </div>
               </div>
-              <div className="muted" style={{ marginTop: 10, fontSize: 11 }}>
-                极化指数反映群体观点分化程度，值越高表示对立越严重。
-                <br />
-                基于帖子情绪分布计算 (mock)。
+              <div style={{ marginBottom: 12 }}>
+                <div className="muted" style={{ marginBottom: 8, fontSize: 12 }}>polarization trend 极化趋势</div>
+                <div className="bar" style={{ height: 12, borderRadius: '999px' }}>
+                  <div style={{ width: `${((0.5 + 0.5 * Math.sin(sim.state.tick / 18)) * 100)}%`, height: '100%', borderRadius: '999px' }} />
+                </div>
+              </div>
+              <div className="muted" style={{ fontSize: 11, lineHeight: 1.5, padding: 10, background: 'rgba(0,0,0,0.1)', borderRadius: 6 }}>
+                极化指数反映群体观点分化程度，值越高表示对立越严重。基于帖子情绪分布计算 (mock)。
               </div>
             </div>
           </div>

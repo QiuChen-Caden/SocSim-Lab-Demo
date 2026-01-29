@@ -151,7 +151,7 @@ export function WorldView() {
         </div>
 
         <div className="panel__bd">
-          <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
+          <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)' }}>
             <div className="panel__hd">
               <div className="panel__title">World Controls</div>
               <span className="pill">把控件挪到右侧</span>
@@ -212,7 +212,7 @@ export function WorldView() {
             <div className="muted">点击世界中的实体，或在下方输入 agentId 进行选择。Click an entity in the world or enter agentId below to select.</div>
           ) : (
             <>
-              <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
+              <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)' }}>
                 <div className="panel__hd">
                   <div className="panel__title">Agent Profile 智能体画像</div>
                   <div className="row">
@@ -268,7 +268,7 @@ export function WorldView() {
                 </div>
               </div>
 
-              <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
+              <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)' }}>
                 <div className="panel__hd">
                   <div className="panel__title">Cognitive Profile 认知画像</div>
                   <span className="pill">{agent.profile.cognitive.archetype}</span>
@@ -324,7 +324,7 @@ export function WorldView() {
               </div>
 
               {groupProfile && (
-                <div className="panel" style={{ boxShadow: 'none', marginBottom: 12 }}>
+                <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)' }}>
                   <div className="panel__hd">
                     <div className="panel__title">Group Profile 群体画像</div>
                     <span className="pill">{groupProfile.label}</span>

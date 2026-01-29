@@ -4,233 +4,222 @@ import { clamp } from '../app/util'
 
 export function ReplayView() {
   const sim = useSim()
-  const [filter, setFilter] = useState<'all' | 'agent_action' | 'intervention' | 'alert' | 'bookmark' | 'message'>('all')
-  const [tickFilter, setTickFilter] = useState<number | ''>('')
-  const [keywordFilter, setKeywordFilter] = useState('')
-  const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null)
+  const [tickInput, setTickInput] = useState('')
 
   // 根据选择的快照过滤事件
-  const events = useMemo(() => {
-    let arr = [...sim.state.events].sort((a, b) => b.tick - a.tick)
-    if (filter !== 'all') arr = arr.filter((e) => e.type === filter)
-    if (tickFilter !== '') arr = arr.filter((e) => e.tick === tickFilter)
-    if (keywordFilter.trim() !== '') arr = arr.filter((e) => e.title.toLowerCase().includes(keywordFilter.trim().toLowerCase()))
-    return arr
-  }, [filter, tickFilter, keywordFilter, sim.state.events])
-
-  const handleLoadSnapshot = (snapshotId: string) => {
-    const snapshot = sim.state.snapshots.find(s => s.id === snapshotId)
-    if (snapshot) {
-      sim.actions.loadSnapshot(snapshotId)
-      setSelectedSnapshotId(snapshotId)
-      sim.actions.logOk(`Loaded simulation: ${snapshot.experimentName} (final tick: ${snapshot.finalTick})`)
-    }
-  }
-
-  const handleDeleteSnapshot = (snapshotId: string) => {
-    const snapshot = sim.state.snapshots.find(s => s.id === snapshotId)
-    if (snapshot) {
-      sim.actions.deleteSnapshot(snapshotId)
-      if (selectedSnapshotId === snapshotId) {
-        setSelectedSnapshotId(null)
-      }
-      sim.actions.logInfo(`Deleted simulation: ${snapshot.experimentName}`)
-    }
-  }
-
-  const formatDate = (timestamp: number) => {
-    const date = new Date(timestamp)
-    return date.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
-  }
+  const bookmarks = useMemo(() => {
+    return [...sim.state.events].filter(e => e.type === 'bookmark').sort((a, b) => b.tick - a.tick)
+  }, [sim.state.events])
 
   // 获取当前加载的快照
   const currentSnapshot = sim.state.snapshots.find(s => s.id === sim.state.currentSnapshotId)
 
-  return (
-    <section className="panel">
-      <div className="panel__hd">
-        <div className="panel__title">Replay 回放</div>
-        <div className="row">
-          <span className="pill">时间轴 · 事件跳转</span>
-          <input
-            className="input"
-            style={{ width: 180 }}
-            type="text"
-            placeholder="关键词搜索 Keyword"
-            value={keywordFilter}
-            onChange={(e) => setKeywordFilter(e.target.value)}
-          />
-          <select className="select" style={{ width: 140 }} value={filter} onChange={(e) => setFilter(e.target.value as any)}>
-            <option value="all">all 全部</option>
-            <option value="agent_action">agent_action 智能体行为</option>
-            <option value="message">message 消息</option>
-            <option value="intervention">intervention 干预</option>
-            <option value="alert">alert 警告</option>
-            <option value="bookmark">bookmark 书签</option>
-          </select>
-          <input
-            className="input"
-            style={{ width: 100 }}
-            type="number"
-            placeholder="tick"
-            value={tickFilter}
-            onChange={(e) => setTickFilter(e.target.value ? Number(e.target.value) : '')}
-          />
-        </div>
-      </div>
+  const maxTick = Math.max(sim.state.tick, 100)
 
-      <div className="panel__bd">
-        {/* Current Simulation Info */}
-        <div className="row" style={{ marginBottom: 10, justifyContent: 'space-between', alignItems: 'center' }}>
-          <div className="row">
-            <button className="btn" onClick={() => sim.actions.toggleRun()}>
-              {sim.state.isRunning ? 'Pause 暂停' : 'Run 运行'}
-            </button>
-            <span className="pill">tick 时间步 {sim.state.tick}</span>
-            {currentSnapshot && (
-              <span className="pill pill--ok" style={{ fontSize: 11 }}>
-                {currentSnapshot.experimentName}
-              </span>
-            )}
+  const handleJumpToTick = () => {
+    const tick = Number(tickInput)
+    if (!isNaN(tick) && tick >= 0) {
+      sim.actions.setTick(tick)
+      setTickInput('')
+    }
+  }
+
+  return (
+    <div className="grid">
+      {/* 左侧：Replay 回放控制 */}
+      <section className="panel">
+        <div className="panel__hd">
+          <div className="panel__title">Replay 回放</div>
+          <span className="pill">tick {sim.state.tick}</span>
+        </div>
+        <div className="panel__bd">
+          {/* 当前状态 */}
+          <div style={{ display: 'flex', gap: 12, marginBottom: 16, padding: 12, background: 'rgba(0,0,0,0.15)', borderRadius: 8 }}>
+            <div style={{ flex: 1 }}>
+              <div className="muted" style={{ fontSize: 10 }}>当前 tick</div>
+              <div style={{ fontSize: 20, fontWeight: 600 }}>{sim.state.tick}</div>
+            </div>
+            <div style={{ flex: 1 }}>
+              <div className="muted" style={{ fontSize: 10 }}>速度</div>
+              <div style={{ fontSize: 20, fontWeight: 600 }}>{sim.state.speed.toFixed(1)}x</div>
+            </div>
+            <div style={{ flex: 1 }}>
+              <div className="muted" style={{ fontSize: 10 }}>书签数</div>
+              <div style={{ fontSize: 20, fontWeight: 600 }}>{bookmarks.length}</div>
+            </div>
           </div>
+
+          {/* 时间轴滑块 */}
+          <div style={{ marginBottom: 16 }}>
+            <div className="muted" style={{ marginBottom: 8, fontSize: 12 }}>Timeline 时间轴</div>
+            <input
+              className="input"
+              type="range"
+              min={0}
+              max={maxTick}
+              value={sim.state.tick}
+              onChange={(e) => sim.actions.setTick(Number(e.target.value))}
+              style={{ width: '100%' }}
+            />
+            <div className="row" style={{ justifyContent: 'space-between', marginTop: 4 }}>
+              <span className="muted" style={{ fontSize: 11 }}>0</span>
+              <span className="muted" style={{ fontSize: 11 }}>{maxTick}</span>
+            </div>
+          </div>
+
+          {/* 播放控制 */}
+          <div className="row" style={{ gap: 8, marginBottom: 16 }}>
+            <button className="btn" style={{ flex: 1 }} onClick={() => sim.actions.setTick(0)}>
+              ⏮ 起点
+            </button>
+            <button className="btn" style={{ flex: 1 }} onClick={() => sim.actions.setTick(Math.max(0, sim.state.tick - 50))}>
+              ⏪ -50
+            </button>
+            <button className="btn btn--primary" style={{ flex: 1.5 }} onClick={() => sim.actions.toggleRun()}>
+              {sim.state.isRunning ? '⏸ 暂停' : '▶ 播放'}
+            </button>
+            <button className="btn" style={{ flex: 1 }} onClick={() => sim.actions.setTick(sim.state.tick + 50)}>
+              ⏩ +50
+            </button>
+          </div>
+
+          {/* 跳转 + 速度 */}
+          <div className="row" style={{ gap: 8, marginBottom: 16 }}>
+            <div style={{ flex: 1 }}>
+              <label className="muted" style={{ fontSize: 11 }}>跳转到 tick</label>
+              <div className="row" style={{ gap: 6, marginTop: 4 }}>
+                <input
+                  className="input"
+                  style={{ flex: 1 }}
+                  type="number"
+                  placeholder="输入 tick"
+                  value={tickInput}
+                  onChange={(e) => setTickInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleJumpToTick()}
+                />
+                <button className="btn" onClick={handleJumpToTick}>跳转</button>
+              </div>
+            </div>
+            <div style={{ flex: 1 }}>
+              <label className="muted" style={{ fontSize: 11 }}>播放速度</label>
+              <div className="row" style={{ alignItems: 'center', gap: 8, marginTop: 4 }}>
+                <input
+                  className="input"
+                  type="range"
+                  min={0.5}
+                  max={4}
+                  step={0.5}
+                  value={sim.state.speed}
+                  onChange={(e) => sim.actions.setSpeed(Number(e.target.value))}
+                  style={{ flex: 1 }}
+                />
+                <span className="pill" style={{ fontSize: 11 }}>{sim.state.speed.toFixed(1)}x</span>
+              </div>
+            </div>
+          </div>
+
+          {/* 当前加载的快照 */}
+          {currentSnapshot && (
+            <div style={{ padding: 12, background: 'rgba(34, 197, 94, 0.1)', borderRadius: 8, border: '1px solid rgba(34, 197, 94, 0.3)' }}>
+              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <span style={{ fontWeight: 600, fontSize: 13 }}>{currentSnapshot.experimentName}</span>
+                <span className="pill pill--ok" style={{ fontSize: 10 }}>已加载</span>
+              </div>
+              <div className="muted" style={{ fontSize: 11 }}>最终 tick: {currentSnapshot.finalTick}</div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 右侧：Experiment Records 实验记录 */}
+      <aside className="panel">
+        <div className="panel__hd">
+          <div className="panel__title">Experiment Records 实验记录</div>
           <button
             className="btn btn--primary"
+            style={{ fontSize: 12, padding: '4px 12px' }}
             onClick={() => {
               sim.actions.createSnapshot()
               sim.actions.logOk(`Simulation recorded: ${sim.state.config.experimentName} @ tick ${sim.state.tick}`)
             }}
           >
-            记录本次模拟 Record Run
+            记录 Record
           </button>
         </div>
-
-        <input
-          className="input"
-          type="range"
-          min={0}
-          max={2000}
-          step={1}
-          value={clamp(sim.state.tick, 0, 2000)}
-          onChange={(e) => sim.actions.setTick(Number(e.target.value))}
-        />
-
-        {/* Simulation Records Panel */}
-        <div className="panel" style={{ boxShadow: 'none', marginTop: 12 }}>
-          <div className="panel__hd">
-            <div className="panel__title">Simulation Records 模拟记录</div>
-            <span className="pill">{sim.state.snapshots.length} records</span>
-          </div>
-          <div className="panel__bd">
+        <div className="panel__bd">
+          {/* 模拟记录列表 */}
+          <div style={{ marginBottom: 16 }}>
+            <div className="muted" style={{ marginBottom: 8, fontSize: 12 }}>Simulation Records 模拟记录</div>
             {sim.state.snapshots.length === 0 ? (
-              <div className="muted" style={{ textAlign: 'center', padding: 20, fontSize: 12 }}>
-                暂无模拟记录。运行模拟后点击"记录本次模拟"保存数据。
-                <br />
-                No simulation records yet. Run simulation and click "Record Run" to save data.
+              <div className="muted" style={{ textAlign: 'center', padding: 16, fontSize: 11 }}>
+                暂无记录
               </div>
             ) : (
-              <div className="scroller" style={{ maxHeight: 280 }}>
-                <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid var(--border)', textAlign: 'left' }}>
-                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>#</th>
-                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>实验名称 Experiment</th>
-                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>最终 Tick Final Tick</th>
-                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>创建时间 Created</th>
-                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>数据量 Data</th>
-                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>操作 Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...sim.state.snapshots].reverse().map((snapshot) => (
-                      <tr
-                        key={snapshot.id}
-                        style={{
-                          borderBottom: '1px solid var(--border)',
-                          background: sim.state.currentSnapshotId === snapshot.id ? 'rgba(65, 211, 159, 0.1)' : 'transparent'
-                        }}
-                      >
-                        <td style={{ padding: '10px 12px' }}>
-                          {snapshot.runNumber}
-                          {sim.state.currentSnapshotId === snapshot.id && (
-                            <span className="pill pill--ok" style={{ marginLeft: 6, fontSize: 10, padding: '2px 6px' }}>
-                              当前
-                            </span>
-                          )}
-                        </td>
-                        <td style={{ padding: '10px 12px', fontWeight: 500 }}>
-                          {snapshot.experimentName}
-                        </td>
-                        <td style={{ padding: '10px 12px' }}>
-                          {snapshot.finalTick}
-                        </td>
-                        <td style={{ padding: '10px 12px', fontSize: 11 }}>
-                          {formatDate(snapshot.createdAt)}
-                        </td>
-                        <td style={{ padding: '10px 12px', fontSize: 11 }}>
-                          <span className="muted">Agents:</span> {Object.keys(snapshot.data.agents).length}
-                          <span style={{ marginLeft: 8 }} className="muted">Events:</span> {snapshot.data.events.length}
-                        </td>
-                        <td style={{ padding: '10px 12px' }}>
-                          <div className="row" style={{ gap: 6 }}>
-                            <button
-                              className="btn"
-                              style={{ fontSize: 11, padding: '4px 10px' }}
-                              onClick={() => handleLoadSnapshot(snapshot.id)}
-                              disabled={sim.state.currentSnapshotId === snapshot.id}
-                            >
-                              加载 Load
-                            </button>
-                            <button
-                              className="btn btn--danger"
-                              style={{ fontSize: 11, padding: '4px 8px' }}
-                              onClick={() => handleDeleteSnapshot(snapshot.id)}
-                            >
-                              删除
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div style={{ maxHeight: 200, overflow: 'auto' }}>
+                {[...sim.state.snapshots].reverse().slice(0, 8).map((snapshot, idx) => (
+                  <div
+                    key={snapshot.id}
+                    className="logline logline--info"
+                    style={{
+                      marginBottom: 6,
+                      padding: '8px 10px',
+                      cursor: 'pointer',
+                      background: sim.state.currentSnapshotId === snapshot.id ? 'rgba(34, 197, 94, 0.15)' : 'transparent',
+                      border: sim.state.currentSnapshotId === snapshot.id ? '1px solid var(--ok)' : 'none'
+                    }}
+                    onClick={() => {
+                      sim.actions.loadSnapshot(snapshot.id)
+                      sim.actions.logOk(`Loaded: ${snapshot.experimentName}`)
+                    }}
+                  >
+                    <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                      <span style={{ fontWeight: 500, fontSize: 12 }}>{snapshot.experimentName}</span>
+                      <span className="pill" style={{ fontSize: 10 }}>#{snapshot.runNumber}</span>
+                    </div>
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <span className="muted" style={{ fontSize: 10 }}>tick {snapshot.finalTick}</span>
+                      <span className="muted" style={{ fontSize: 10 }}>
+                        {Object.keys(snapshot.data.agents).length} agents
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 书签列表 */}
+          <div>
+            <div className="muted" style={{ marginBottom: 8, fontSize: 12 }}>Bookmarks 书签列表</div>
+            {bookmarks.length === 0 ? (
+              <div className="muted" style={{ textAlign: 'center', padding: 16, fontSize: 11 }}>
+                暂无书签
+              </div>
+            ) : (
+              <div style={{ maxHeight: 200, overflow: 'auto' }}>
+                {bookmarks.slice(0, 10).map((bm) => (
+                  <div
+                    key={bm.id}
+                    className="logline logline--info"
+                    style={{
+                      marginBottom: 4,
+                      padding: '6px 8px',
+                      cursor: 'pointer',
+                      fontSize: 12
+                    }}
+                    onClick={() => sim.actions.setTick(bm.tick)}
+                  >
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <span className="muted" style={{ fontSize: 10 }}>tick {bm.tick}</span>
+                      <span style={{ fontSize: 11 }}>{bm.title}</span>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
         </div>
-
-        <div className="panel" style={{ boxShadow: 'none', marginTop: 12 }}>
-          <div className="panel__hd">
-            <div className="panel__title">Event Timeline 事件时间轴</div>
-            <span className="pill">点击跳转</span>
-          </div>
-          <div className="panel__bd scroller">
-            {events.slice(0, 80).map((e) => (
-              <div
-                key={e.id}
-                className={`logline ${e.type === 'alert' ? 'logline--error' : e.type === 'intervention' ? 'logline--ok' : 'logline--info'}`}
-              >
-                <div className="muted">
-                  tick {e.tick} · {e.type} {e.agentId != null ? `· agent_${e.agentId}` : ''}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                  <div style={{ flex: 1 }}>{e.title}</div>
-                  <div className="row" style={{ justifyContent: 'end' }}>
-                    <button
-                      className="btn"
-                      onClick={() => {
-                        sim.actions.setTick(e.tick)
-                        if (e.agentId != null) sim.actions.selectAgent(e.agentId)
-                      }}
-                    >
-                      Jump 跳转
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
+      </aside>
+    </div>
   )
 }

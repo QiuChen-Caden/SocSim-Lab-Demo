@@ -1,5 +1,5 @@
 import type { AgentState, SimulationState, TimelineEvent } from './types'
-import { makeAgentProfile, makeGroupProfiles } from './persona'
+import { makeAgentProfile, makeGroupProfiles, twitterPersonaToAgentProfile, getTwitterPersonaIds } from './persona'
 import { clamp, hash01, id } from './util'
 
 export type Action =
@@ -54,19 +54,22 @@ function makeEvidence(agentId: number, tick: number) {
 
 export function initialState(): SimulationState {
   const seed = 20260121
-  const agentCount = 1_000_000
+  const agentCount = 30 // Only 30 Twitter personas from JSON data
   const groups = makeGroupProfiles(seed)
   const initialAgents: SimulationState['agents'] = {}
 
-  for (const agentId of [1, 7, 42]) {
-    initialAgents[agentId] = {
-      profile: makeAgentProfile(seed, agentId, groups),
+  // Use ONLY Twitter personas (30 agents total, IDs 1-30)
+  const twitterIds = getTwitterPersonaIds()
+  for (const twitterId of twitterIds) {
+    const groupKey = `Group ${String.fromCharCode(65 + (twitterId % 5))}` // Group A-E based on ID
+    initialAgents[twitterId] = {
+      profile: twitterPersonaToAgentProfile(twitterId, groupKey),
       state: {
-        mood: clamp(hash01(seed + agentId * 3) * 2 - 1, -1, 1),
-        stance: clamp(hash01(seed + agentId * 5) * 2 - 1, -1, 1),
-        resources: 100 + Math.floor(hash01(seed + agentId * 9) * 900),
+        mood: clamp(hash01(seed + twitterId * 3) * 2 - 1, -1, 1),
+        stance: clamp(hash01(seed + twitterId * 5) * 2 - 1, -1, 1),
+        resources: 100 + Math.floor(hash01(seed + twitterId * 9) * 900),
         lastAction: 'idle',
-        evidence: makeEvidence(agentId, 0),
+        evidence: makeEvidence(twitterId, 0),
       },
     }
   }
@@ -75,18 +78,18 @@ export function initialState(): SimulationState {
     config: {
       seed,
       agentCount,
-      worldSize: 6000,
+      worldSize: 3000, // Smaller world for 30 agents
       ticksPerSecond: 10,
-      sampleAgents: 6000,
+      sampleAgents: 30, // Sample all 30 agents
       viewportMode: 'micro',
       scenarioText:
-        '场景（mock）：一个城市中的社交平台与线下空间并行运行。智能体会在空间中移动，并在 Feed 中发布/互动。你可以暂停并注入事件或修改智能体状态。',
-      experimentName: '实验1 Experiment 1',
+        '场景：基于真实 Twitter 用户画像的社交模拟。使用 30 个真实提取的 Twitter personas（包含身份、心理测量、行为特征等）。智能体会在空间中移动，并在 Feed 中发布/互动。你可以暂停并注入事件或修改智能体状态。',
+      experimentName: 'Twitter Personas Simulation',
     },
     tick: 0,
     isRunning: true,
     speed: 1,
-    selectedAgentId: 42,
+    selectedAgentId: 1, // Start with first Twitter persona (LeafChronicle)
     agents: initialAgents,
     groups,
     logs: [
@@ -94,8 +97,8 @@ export function initialState(): SimulationState {
         id: id('log'),
         tick: 0,
         level: 'info',
-        agentId: 42,
-        text: 'agent_42: bootstrapping…（mock stream starts）',
+        agentId: 1,
+        text: 'agent_1 (@LeafChronicle): bootstrapping… (Twitter persona loaded)',
       },
     ],
     events: [
@@ -105,44 +108,44 @@ export function initialState(): SimulationState {
       { id: id('evt'), tick: 450, type: 'bookmark', title: 'Controversy begins 争议开始', payload: { note: '第一个热门争议话题出现' } },
       { id: id('evt'), tick: 890, type: 'bookmark', title: 'Peak activity 活动高峰', payload: { note: '平台活跃度达到峰值' } },
 
-      // Agent Actions 智能体行为
-      { id: id('evt'), tick: 5, type: 'agent_action', agentId: 1, title: 'Published post about local policy 发布关于本地政策的帖子', payload: { topic: 'policy', reach: 45 } },
-      { id: id('evt'), tick: 8, type: 'agent_action', agentId: 7, title: 'Shared article to network 向网络分享文章', payload: { shares: 12 } },
-      { id: id('evt'), tick: 12, type: 'agent_action', agentId: 42, title: 'Liked controversial post 点赞争议帖子', payload: { postId: 'post_283' } },
-      { id: id('evt'), tick: 18, type: 'agent_action', agentId: 1, title: 'Joined group discussion 加入群体讨论', payload: { group: 'policy_debate' } },
-      { id: id('evt'), tick: 25, type: 'agent_action', agentId: 7, title: 'Changed stance on topic 改变对议题的立场', payload: { topic: 'tax', delta: 0.3 } },
-      { id: id('evt'), tick: 32, type: 'agent_action', agentId: 42, title: 'Sent private message 发送私信', payload: { to: 15, type: 'invitation' } },
-      { id: id('evt'), tick: 45, type: 'agent_action', agentId: 1, title: 'Attended virtual event 参加虚拟活动', payload: { event: 'town_hall' } },
-      { id: id('evt'), tick: 52, type: 'agent_action', agentId: 7, title: 'Updated profile preferences 更新个人偏好', payload: { field: 'privacy' } },
-      { id: id('evt'), tick: 68, type: 'agent_action', agentId: 42, title: 'Flagged content as inappropriate 标记不当内容', payload: { contentId: 'post_445' } },
-      { id: id('evt'), tick: 85, type: 'agent_action', agentId: 1, title: 'Influenced peer decision 影响同伴决定', payload: { peer: 23, decision: 'join' } },
-      { id: id('evt'), tick: 110, type: 'agent_action', agentId: 7, title: 'Created new group 创建新群体', payload: { group: 'local_activists' } },
-      { id: id('evt'), tick: 135, type: 'agent_action', agentId: 42, title: 'Mobilized network for action 动员网络采取行动', payload: { action: 'petition_sign' } },
-      { id: id('evt'), tick: 180, type: 'agent_action', agentId: 1, title: 'Shared viral content 分享病毒式内容', payload: { viral: true, reach: 230 } },
-      { id: id('evt'), tick: 220, type: 'agent_action', agentId: 7, title: 'Bridged two communities 连接两个社群', payload: { groups: ['tech', 'arts'] } },
-      { id: id('evt'), tick: 280, type: 'agent_action', agentId: 42, title: 'Escalated conflict 升级冲突', payload: { type: 'verbal_attack' } },
-      { id: id('evt'), tick: 350, type: 'agent_action', agentId: 1, title: 'Mediated dispute 调解争议', payload: { success: true } },
-      { id: id('evt'), tick: 450, type: 'agent_action', agentId: 7, title: 'Amplified misinformation 放大虚假信息', payload: { spread: 85 } },
-      { id: id('evt'), tick: 580, type: 'agent_action', agentId: 42, title: 'Fact-checked content 事实核查内容', payload: { accuracy: 0.65 } },
-      { id: id('evt'), tick: 720, type: 'agent_action', agentId: 1, title: 'Consolidated opinion 巩固观点', payload: { confidence: 0.92 } },
-      { id: id('evt'), tick: 890, type: 'agent_action', agentId: 7, title: 'Shifted network alignment 改变网络对齐', payload: { from: 'moderate', to: 'polarized' } },
+      // Agent Actions 智能体行为 (using Twitter persona IDs)
+      { id: id('evt'), tick: 5, type: 'agent_action', agentId: 1, title: '@LeafChronicle: Published BLM post 发布BLM帖子', payload: { topic: 'BLM', reach: 45 } },
+      { id: id('evt'), tick: 8, type: 'agent_action', agentId: 2, title: '@MikkiChandler: Shared MeToo article 分享MeToo文章', payload: { shares: 12 } },
+      { id: id('evt'), tick: 12, type: 'agent_action', agentId: 3, title: '@RuthanneSanch12: Posted impeachment support 发表弹劾支持', payload: { topic: 'impeach', reach: 89 } },
+      { id: id('evt'), tick: 18, type: 'agent_action', agentId: 4, title: '@ea_fuzz: Supported law enforcement 支持执法', payload: { topic: 'police_support' } },
+      { id: id('evt'), tick: 25, type: 'agent_action', agentId: 5, title: '@amygamie: Organized rally 组织集会', payload: { topic: 'racial_justice', participants: 45 } },
+      { id: id('evt'), tick: 32, type: 'agent_action', agentId: 6, title: '@JSunNews: Published news story 发布新闻报道', payload: { topic: 'BLM', reach: 156 } },
+      { id: id('evt'), tick: 45, type: 'agent_action', agentId: 7, title: '@AndreaT2303: Posted environmental advocacy 发表环保倡导', payload: { topic: 'environment' } },
+      { id: id('evt'), tick: 52, type: 'agent_action', agentId: 11, title: '@SSHobbs: Posted anti-Trump content 发表反特朗普内容', payload: { topic: 'politics' } },
+      { id: id('evt'), tick: 68, type: 'agent_action', agentId: 12, title: '@PPact: Shared HIV prevention info 分享HIV预防信息', payload: { topic: 'health', reach: 78 } },
+      { id: id('evt'), tick: 85, type: 'agent_action', agentId: 14, title: '@TeresaPauley2: Led protest campaign 领导抗议活动', payload: { topic: 'impeachment', participants: 120 } },
+      { id: id('evt'), tick: 110, type: 'agent_action', agentId: 17, title: '@RecoveryRat: Defended police 辩护警方', payload: { topic: 'law_enforcement' } },
+      { id: id('evt'), tick: 135, type: 'agent_action', agentId: 18, title: '@QueenSadie88: Community safety event 社区安全活动', payload: { topic: 'public_safety', attendance: 34 } },
+      { id: id('evt'), tick: 180, type: 'agent_action', agentId: 20, title: '@LouisShortXIV: Mobilized resistance 动员抵抗', payload: { topic: 'resistance', reach: 230 } },
+      { id: id('evt'), tick: 220, type: 'agent_action', agentId: 22, title: '@Heather_11_16: Cross-group dialogue 跨群体对话', payload: { groups: ['racial_justice', 'public_health'] } },
+      { id: id('evt'), tick: 280, type: 'agent_action', agentId: 23, title: '@LouisvilleB2012: Local community initiative 本地社区倡议', payload: { topic: 'community' } },
+      { id: id('evt'), tick: 350, type: 'agent_action', agentId: 26, title: '@AsianSocialNet: Educational resource 教育资源', payload: { topic: 'social_justice' } },
+      { id: id('evt'), tick: 450, type: 'agent_action', agentId: 28, title: '@UUColumbia: Civic engagement event 公民参与活动', payload: { topic: 'community_engagement' } },
+      { id: id('evt'), tick: 580, type: 'agent_action', agentId: 29, title: '@Karenrosegt: Health outreach 健康外展', payload: { topic: 'HIV_prevention', reach: 95 } },
+      { id: id('evt'), tick: 720, type: 'agent_action', agentId: 3, title: '@RuthanneSanch12: Consolidated following 巩固影响力', payload: { followers: 450 } },
+      { id: id('evt'), tick: 890, type: 'agent_action', agentId: 5, title: '@amygamie: Network expansion 网络扩展', payload: { newConnections: 67 } },
 
-      // Messages 消息
-      { id: id('evt'), tick: 3, type: 'message', agentId: 1, title: '“Anyone following the city council meeting?” 有人关注市议会会议吗？', payload: { channel: 'public' } },
-      { id: id('evt'), tick: 7, type: 'message', agentId: 7, title: '“The new tax proposal is concerning 新税收提案令人担忧”', payload: { sentiment: 'negative' } },
-      { id: id('evt'), tick: 15, type: 'message', agentId: 42, title: '“Check out this analysis thread 看看这个分析帖子”', payload: { link: true } },
-      { id: id('evt'), tick: 28, type: 'message', agentId: 1, title: '“We should organize a response 我们应该组织回应”', payload: { call: 'action' } },
-      { id: id('evt'), tick: 40, type: 'message', agentId: 7, title: '“Has anyone verified these claims? 有人验证这些说法了吗？”', payload: { type: 'question' } },
-      { id: id('evt'), tick: 55, type: 'message', agentId: 42, title: '“Great points in the article 文章观点很好”', payload: { sentiment: 'positive' } },
-      { id: id('evt'), tick: 75, type: 'message', agentId: 1, title: '“This needs more context 这需要更多背景”', payload: { type: 'clarification' } },
-      { id: id('evt'), tick: 95, type: 'message', agentId: 7, title: '“I\'m skeptical of these data 我对这些数据持怀疑态度”', payload: { sentiment: 'skeptical' } },
-      { id: id('evt'), tick: 125, type: 'message', agentId: 42, title: '“Let\'s meet to discuss 我们见面讨论吧”', payload: { type: 'invitation' } },
-      { id: id('evt'), tick: 165, type: 'message', agentId: 1, title: '“The community response has been amazing 社区反响很棒”', payload: { sentiment: 'excited' } },
-      { id: id('evt'), tick: 210, type: 'message', agentId: 7, title: '“Warning: biased source ahead 警告：有偏见的来源”', payload: { type: 'warning' } },
-      { id: id('evt'), tick: 300, type: 'message', agentId: 42, title: '“Everyone needs to see this 大家都需要看看这个”', payload: { urgency: 'high' } },
-      { id: id('evt'), tick: 420, type: 'message', agentId: 1, title: '“Counter-argument here 反驳论点在这里”', payload: { type: 'debate' } },
-      { id: id('evt'), tick: 560, type: 'message', agentId: 7, title: '“This changed my mind 这改变了我的想法”', payload: { type: 'perspective_shift' } },
-      { id: id('evt'), tick: 750, type: 'message', agentId: 42, title: '“Final thoughts on the issue 对此问题的最终思考”', payload: { type: 'summary' } },
+      // Messages 消息 (Twitter personas content)
+      { id: id('evt'), tick: 3, type: 'message', agentId: 1, title: '@LeafChronicle: "Black Lives Matter. Justice for all." #BLM', payload: { channel: 'public' } },
+      { id: id('evt'), tick: 7, type: 'message', agentId: 2, title: '@MikkiChandler: "MeToo movement matters. Survivors deserve to be heard."', payload: { sentiment: 'supportive' } },
+      { id: id('evt'), tick: 15, type: 'message', agentId: 3, title: '@RuthanneSanch12: "Time to impeach. This cannot stand." #Resistance', payload: { link: true } },
+      { id: id('evt'), tick: 28, type: 'message', agentId: 4, title: '@ea_fuzz: "Support our law enforcement. They put their lives on the line."', payload: { call: 'support' } },
+      { id: id('evt'), tick: 40, type: 'message', agentId: 6, title: '@JSunNews: "Breaking: Community protests continue into second week. Full coverage:"', payload: { type: 'news' } },
+      { id: id('evt'), tick: 55, type: 'message', agentId: 12, title: '@PPact: "HIV prevention resources available. Get tested, know your status."', payload: { sentiment: 'informative' } },
+      { id: id('evt'), tick: 75, type: 'message', agentId: 17, title: '@RecoveryRat: "Blue Lives Matter too. Police protect our communities."', payload: { type: 'counter_protest' } },
+      { id: id('evt'), tick: 95, type: 'message', agentId: 20, title: '@LouisShortXIV: "The resistance grows. Join us:"', payload: { sentiment: 'mobilizing' } },
+      { id: id('evt'), tick: 125, type: 'message', agentId: 14, title: '@TeresaPauley2: "We need accountability now. Impeach!"', payload: { type: 'demand' } },
+      { id: id('evt'), tick: 165, type: 'message', agentId: 26, title: '@AsianSocialNet: "Education is key to social justice. Resources:"', payload: { sentiment: 'constructive' } },
+      { id: id('evt'), tick: 210, type: 'message', agentId: 21, title: '@rbeestweets: "Back the blue. Support our officers." #BlueLivesMatter', payload: { type: 'law_enforcement_support' } },
+      { id: id('evt'), tick: 300, type: 'message', agentId: 29, title: '@Karenrosegt: "Black women\'s health matters. PrEP saves lives."', payload: { urgency: 'health' } },
+      { id: id('evt'), tick: 420, type: 'message', agentId: 5, title: '@amygamie: "Racial justice IS public health. Cannot separate the two."', payload: { type: 'intersectional' } },
+      { id: id('evt'), tick: 560, type: 'message', agentId: 23, title: '@LouisvilleB2012: "Let\'s focus on what brings us together - our community."', payload: { type: 'bridging' } },
+      { id: id('evt'), tick: 750, type: 'message', agentId: 11, title: '@SSHobbs: "This administration must answer. #TheResistance"', payload: { type: 'accountability' } },
 
       // Interventions 干预
       { id: id('evt'), tick: 50, type: 'intervention', title: 'System injected topic boost 系统注入话题提升', payload: { topic: 'civic_engagement', boost: 0.3 } },

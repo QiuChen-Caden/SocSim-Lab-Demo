@@ -15,22 +15,115 @@ export type Evidence = {
   toolCalls: ToolCall[]
 }
 
+// ============= Twitter Persona Types (Based on JSON Data) =============
+
+export type AgeBand = '18-24' | '25-34' | '35-44' | '45-54' | '55-64' | '65+' | 'unknown'
+
+export type Gender = 'male' | 'female' | 'unknown'
+
+export type InfluenceTier = 'ordinary_user' | 'opinion_leader' | 'elite'
+
+export type EconomicBand = 'low' | 'medium' | 'high' | 'unknown'
+
+export type DiurnalPattern = 'morning' | 'afternoon' | 'evening' | 'night' | 'unknown'
+
+export type Sentiment = 'angry' | 'calm' | 'happy' | 'sad' | 'fearful' | 'surprised'
+
+// Big Five Personality Traits (大五人格)
+export type BigFive = {
+  O: number // Openness 开放性 0..1
+  C: number // Conscientiousness 尽责性 0..1
+  E: number // Extraversion 外向性 0..1
+  A: number // Agreeableness 宜人性 0..1
+  N: number // Neuroticism 神经质 0..1
+}
+
+// Moral Foundations Theory (道德基础理论)
+export type MoralFoundations = {
+  care: number       // Care/Harm 关怀/伤害 0..1
+  fairness: number   // Fairness/Cheating 公平/欺骗 0..1
+  loyalty: number    // Loyalty/Betrayal 忠诚/背叛 0..1
+  authority: number  // Authority/Subversion 权威/反叛 0..1
+  sanctity: number   // Sanctity/Degradation 神圣/堕落 0..1
+}
+
+// Identity (身份信息)
+export type Identity = {
+  username: string
+  age_band: AgeBand
+  gender: Gender
+  location: {
+    country: string
+    region_city: string
+  }
+  profession: string
+  domain_of_expertise: string[]
+}
+
+// Psychometrics (心理测量)
+export type Psychometrics = {
+  personality: {
+    big_five: BigFive
+  }
+  values: {
+    moral_foundations: MoralFoundations
+  }
+}
+
+// Social Status (社会地位)
+export type SocialStatus = {
+  influence_tier: InfluenceTier
+  economic_band: EconomicBand
+  social_capital: {
+    network_size_proxy: number // 0..4+ (网络规模代理值)
+  }
+}
+
+// Behavior Profile (行为画像)
+export type BehaviorProfile = {
+  posting_cadence: {
+    posts_per_day: number
+    diurnal_pattern: DiurnalPattern[]
+  }
+  rhetoric_style: {
+    civility: number        // 0..1 文明程度
+    evidence_citation: number // 0..1 证据引用倾向
+  }
+}
+
+// Core Affect (核心情感)
+export type CoreAffect = {
+  sentiment: Sentiment
+  arousal: number // 0..1 唤醒度
+}
+
+// Issue Stance (议题立场)
+export type IssueStance = {
+  topic: string
+  support: number   // -1..1 支持度 (negative = oppose, positive = support)
+  certainty: number // 0..1 确信度
+}
+
+// Cognitive State (认知状态)
+export type CognitiveState = {
+  core_affect: CoreAffect
+  issue_stances: IssueStance[]
+}
+
+// ============= Combined Persona Types =============
+
 export type AgentProfile = {
   id: number
   name: string
   group: string
-  social: AgentSocialProfile
-  cognitive: AgentCognitiveProfile
+  identity: Identity
+  psychometrics: Psychometrics
+  social_status: SocialStatus
+  behavior_profile: BehaviorProfile
+  cognitive_state: CognitiveState
 }
 
-export type AgentState = {
-  mood: number
-  stance: number
-  resources: number
-  lastAction: string
-  evidence: Evidence
-}
-
+// Legacy types for backward compatibility (maps to new structure)
 export type SocialStratum = 'elite' | 'upper-middle' | 'middle' | 'working' | 'precarious'
 
 export type AgentSocialProfile = {
@@ -62,6 +155,14 @@ export type AgentCognitiveProfile = {
   traits: AgentCognitiveTraits
   biases: string[]
   summary: string
+}
+
+export type AgentState = {
+  mood: number
+  stance: number
+  resources: number
+  lastAction: string
+  evidence: Evidence
 }
 
 export type GroupProfile = {

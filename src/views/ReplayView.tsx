@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { useSim } from '../app/SimulationProvider'
-import { clamp } from '../app/util'
 
 export function ReplayView() {
   const sim = useSim()
@@ -156,7 +155,7 @@ export function ReplayView() {
               </div>
             ) : (
               <div style={{ maxHeight: 200, overflow: 'auto' }}>
-                {[...sim.state.snapshots].reverse().slice(0, 8).map((snapshot, idx) => (
+                {[...sim.state.snapshots].reverse().slice(0, 8).map((snapshot) => (
                   <div
                     key={snapshot.id}
                     className="logline logline--info"

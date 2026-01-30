@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { useSim } from '../app/SimulationProvider'
 import { clamp } from '../app/util'
 import ReactECharts from 'echarts-for-react'
-import * as echarts from 'echarts/core'
 
 type StepTabKey = 'scenario' | 'pipeline' | 'groups' | 'config'
 
@@ -38,14 +37,18 @@ type BehaviorConsistencyMetrics = {
 
 type PersonaStats = {
   totalAgents: number
-  stratumDistribution: Record<string, number>
+  influenceTierDistribution: Record<string, number>
   groupDistribution: Record<string, number>
-  archetypeDistribution: Record<string, number>
+  ageBandDistribution: Record<string, number>
+  genderDistribution: Record<string, number>
+  sentimentDistribution: Record<string, number>
   avgMood: number
   avgStance: number
   avgResources: number
-  topBiases: Array<{ bias: string; count: number }>
-  ageRanges: Record<string, number>
+  avgCivility: number
+  avgEvidenceCitation: number
+  topTopics: Array<{ topic: string; count: number }>
+  economicBandDistribution: Record<string, number>
 } | null
 
 export function WorkbenchView() {
@@ -238,18 +241,18 @@ export function WorkbenchView() {
                                 className="btn btn--primary"
                                 onClick={() => {
                                   sim.actions.regeneratePersonas()
-                                  sim.actions.pushEvent({ tick: sim.state.tick, type: 'intervention', title: 'Regenerate personas (mock)' })
-                                  sim.actions.logInfo('(user) regenerate personas (mock)')
+                                  sim.actions.pushEvent({ tick: sim.state.tick, type: 'intervention', title: 'Regenerate personas (Twitter-based)' })
+                                  sim.actions.logInfo('(user) regenerate personas (Twitter-based)')
 
                                   // 计算并更新统计信息
                                   const agents = Object.values(sim.state.agents)
                                   const totalAgents = agents.length
 
-                                  // 社会阶层分布
-                                  const stratumDistribution: Record<string, number> = {}
+                                  // Influence tier distribution
+                                  const influenceTierDistribution: Record<string, number> = {}
                                   agents.forEach(a => {
-                                    const s = a.profile.social.stratum
-                                    stratumDistribution[s] = (stratumDistribution[s] || 0) + 1
+                                    const t = a.profile.social_status.influence_tier
+                                    influenceTierDistribution[t] = (influenceTierDistribution[t] || 0) + 1
                                   })
 
                                   // 群体分布
@@ -259,50 +262,67 @@ export function WorkbenchView() {
                                     groupDistribution[g] = (groupDistribution[g] || 0) + 1
                                   })
 
-                                  // 认知原型分布
-                                  const archetypeDistribution: Record<string, number> = {}
+                                  // Age band distribution
+                                  const ageBandDistribution: Record<string, number> = {}
                                   agents.forEach(a => {
-                                    const arch = a.profile.cognitive.archetype
-                                    archetypeDistribution[arch] = (archetypeDistribution[arch] || 0) + 1
+                                    const ab = a.profile.identity.age_band
+                                    ageBandDistribution[ab] = (ageBandDistribution[ab] || 0) + 1
+                                  })
+
+                                  // Gender distribution
+                                  const genderDistribution: Record<string, number> = {}
+                                  agents.forEach(a => {
+                                    const g = a.profile.identity.gender
+                                    genderDistribution[g] = (genderDistribution[g] || 0) + 1
+                                  })
+
+                                  // Sentiment distribution
+                                  const sentimentDistribution: Record<string, number> = {}
+                                  agents.forEach(a => {
+                                    const s = a.profile.cognitive_state.core_affect.sentiment
+                                    sentimentDistribution[s] = (sentimentDistribution[s] || 0) + 1
+                                  })
+
+                                  // Economic band distribution
+                                  const economicBandDistribution: Record<string, number> = {}
+                                  agents.forEach(a => {
+                                    const eb = a.profile.social_status.economic_band
+                                    economicBandDistribution[eb] = (economicBandDistribution[eb] || 0) + 1
                                   })
 
                                   // 平均值
                                   const avgMood = agents.reduce((sum, a) => sum + a.state.mood, 0) / totalAgents
                                   const avgStance = agents.reduce((sum, a) => sum + a.state.stance, 0) / totalAgents
                                   const avgResources = agents.reduce((sum, a) => sum + a.state.resources, 0) / totalAgents
+                                  const avgCivility = agents.reduce((sum, a) => sum + a.profile.behavior_profile.rhetoric_style.civility, 0) / totalAgents
+                                  const avgEvidenceCitation = agents.reduce((sum, a) => sum + a.profile.behavior_profile.rhetoric_style.evidence_citation, 0) / totalAgents
 
-                                  // 偏差统计
-                                  const biasCounts: Record<string, number> = {}
+                                  // Topics统计
+                                  const topicCounts: Record<string, number> = {}
                                   agents.forEach(a => {
-                                    a.profile.cognitive.biases.forEach(b => {
-                                      biasCounts[b] = (biasCounts[b] || 0) + 1
+                                    a.profile.cognitive_state.issue_stances.forEach(is => {
+                                      topicCounts[is.topic] = (topicCounts[is.topic] || 0) + 1
                                     })
                                   })
-                                  const topBiases = Object.entries(biasCounts)
-                                    .map(([bias, count]) => ({ bias, count }))
+                                  const topTopics = Object.entries(topicCounts)
+                                    .map(([topic, count]) => ({ topic, count }))
                                     .sort((a, b) => b.count - a.count)
                                     .slice(0, 5)
 
-                                  // 年龄分布
-                                  const ageRanges: Record<string, number> = { '18-30': 0, '31-45': 0, '46-60': 0, '60+': 0 }
-                                  agents.forEach(a => {
-                                    const age = a.profile.social.age
-                                    if (age < 31) ageRanges['18-30']++
-                                    else if (age < 46) ageRanges['31-45']++
-                                    else if (age < 61) ageRanges['46-60']++
-                                    else ageRanges['60+']++
-                                  })
-
                                   setPersonaStats({
                                     totalAgents,
-                                    stratumDistribution,
+                                    influenceTierDistribution,
                                     groupDistribution,
-                                    archetypeDistribution,
+                                    ageBandDistribution,
+                                    genderDistribution,
+                                    sentimentDistribution,
                                     avgMood,
                                     avgStance,
                                     avgResources,
-                                    topBiases,
-                                    ageRanges,
+                                    avgCivility,
+                                    avgEvidenceCitation,
+                                    topTopics,
+                                    economicBandDistribution,
                                   })
                                 }}
                               >
@@ -314,7 +334,7 @@ export function WorkbenchView() {
                             {personaStats && (
                               <div style={{ marginTop: 12, padding: 12, border: '1px solid var(--border)', borderRadius: 10, background: 'rgba(0,0,0,0.2)' }}>
                                 <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10, color: 'var(--accent)' }}>
-                                  生成统计 Generation Stats
+                                  生成统计 Generation Stats (Twitter Personas)
                                 </div>
                                 <div className="kv" style={{ fontSize: 13, gridTemplateColumns: '160px 1fr', lineHeight: 1.6 }}>
                                   <div className="kv__k">总智能体 Total Agents</div>
@@ -329,9 +349,15 @@ export function WorkbenchView() {
                                   <div className="kv__k">平均资源 Avg Resources</div>
                                   <div>{personaStats.avgResources.toFixed(1)}</div>
 
-                                  <div className="kv__k" style={{ marginTop: 6, fontWeight: 600 }}>社会阶层分布 Stratum</div>
+                                  <div className="kv__k">平均文明度 Civility</div>
+                                  <div>{personaStats.avgCivility.toFixed(3)}</div>
+
+                                  <div className="kv__k">平均证据引用 Evidence</div>
+                                  <div>{personaStats.avgEvidenceCitation.toFixed(3)}</div>
+
+                                  <div className="kv__k" style={{ marginTop: 6, fontWeight: 600 }}>影响力层级 Influence Tier</div>
                                   <div style={{ marginTop: 6 }}>
-                                    {Object.entries(personaStats.stratumDistribution).map(([k, v]) => (
+                                    {Object.entries(personaStats.influenceTierDistribution).map(([k, v]) => (
                                       <span key={k} className="pill" style={{ marginRight: 6, marginBottom: 6, fontSize: 12, padding: '6px 10px' }}>
                                         {k}: {v}
                                       </span>
@@ -347,29 +373,47 @@ export function WorkbenchView() {
                                     ))}
                                   </div>
 
-                                  <div className="kv__k" style={{ fontWeight: 600 }}>认知原型 Archetypes</div>
+                                  <div className="kv__k" style={{ fontWeight: 600 }}>年龄分布 Age Bands</div>
                                   <div>
-                                    {Object.entries(personaStats.archetypeDistribution).map(([k, v]) => (
-                                      <span key={k} className="pill" style={{ marginRight: 6, marginBottom: 6, fontSize: 12, padding: '6px 10px' }}>
-                                        {k}: {v}
-                                      </span>
-                                    ))}
-                                  </div>
-
-                                  <div className="kv__k" style={{ fontWeight: 600 }}>年龄分布 Age Ranges</div>
-                                  <div>
-                                    {Object.entries(personaStats.ageRanges).map(([k, v]) => (
+                                    {Object.entries(personaStats.ageBandDistribution).map(([k, v]) => (
                                       <span key={k} className="pill pill--warn" style={{ marginRight: 6, marginBottom: 6, fontSize: 12, padding: '6px 10px' }}>
                                         {k}: {v}
                                       </span>
                                     ))}
                                   </div>
 
-                                  <div className="kv__k" style={{ fontWeight: 600 }}>常见偏差 Top Biases</div>
+                                  <div className="kv__k" style={{ fontWeight: 600 }}>性别分布 Gender</div>
                                   <div>
-                                    {personaStats.topBiases.map(({ bias, count }) => (
-                                      <span key={bias} className="pill pill--danger" style={{ marginRight: 6, marginBottom: 6, fontSize: 12, padding: '6px 10px' }}>
-                                        {bias}: {count}
+                                    {Object.entries(personaStats.genderDistribution).map(([k, v]) => (
+                                      <span key={k} className="pill" style={{ marginRight: 6, marginBottom: 6, fontSize: 12, padding: '6px 10px' }}>
+                                        {k}: {v}
+                                      </span>
+                                    ))}
+                                  </div>
+
+                                  <div className="kv__k" style={{ fontWeight: 600 }}>情绪分布 Sentiment</div>
+                                  <div>
+                                    {Object.entries(personaStats.sentimentDistribution).map(([k, v]) => (
+                                      <span key={k} className="pill pill--info" style={{ marginRight: 6, marginBottom: 6, fontSize: 12, padding: '6px 10px' }}>
+                                        {k}: {v}
+                                      </span>
+                                    ))}
+                                  </div>
+
+                                  <div className="kv__k" style={{ fontWeight: 600 }}>经济水平 Economic Band</div>
+                                  <div>
+                                    {Object.entries(personaStats.economicBandDistribution).map(([k, v]) => (
+                                      <span key={k} className="pill pill--success" style={{ marginRight: 6, marginBottom: 6, fontSize: 12, padding: '6px 10px' }}>
+                                        {k}: {v}
+                                      </span>
+                                    ))}
+                                  </div>
+
+                                  <div className="kv__k" style={{ fontWeight: 600 }}>热门议题 Top Topics</div>
+                                  <div>
+                                    {personaStats.topTopics.map(({ topic, count }) => (
+                                      <span key={topic} className="pill pill--danger" style={{ marginRight: 6, marginBottom: 6, fontSize: 12, padding: '6px 10px' }}>
+                                        {topic}: {count}
                                       </span>
                                     ))}
                                   </div>
@@ -440,61 +484,143 @@ export function WorkbenchView() {
                                 const agent = sim.state.agents[reviewAgentId]
                                 const groupProfile = sim.state.groups[agent.profile.group] ?? null
                                 return (
-                                  <div className="panel" style={{ background: 'rgba(0,0,0,0.2)', padding: 12, borderRadius: 6 }}>
-                                    <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
-                                        {agent.profile.name} 的完整画像
+                                  <div>
+                                    {/* 头部标题 */}
+                                    <div className="panel" style={{ background: 'linear-gradient(135deg, rgba(65, 211, 159, 0.15) 0%, rgba(59, 130, 246, 0.15) 100%)', padding: '16px 20px', borderRadius: 8, marginBottom: 16, border: '1px solid rgba(65, 211, 159, 0.3)' }}>
+                                      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <div>
+                                          <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--accent)', marginBottom: 4 }}>
+                                            @{agent.profile.identity.username}
+                                          </div>
+                                          <div className="muted" style={{ fontSize: 12 }}>完整画像 Full Profile</div>
+                                        </div>
+                                        <span className="pill pill--ok" style={{ fontSize: 13, padding: '6px 14px', fontWeight: 600 }}>ID: {reviewAgentId}</span>
                                       </div>
-                                      <span className="pill pill--ok">ID: {reviewAgentId}</span>
                                     </div>
 
-                                    <div className="kv" style={{ fontSize: 12, gridTemplateColumns: '140px 1fr', marginBottom: 10 }}>
-                                      <div className="kv__k">name 姓名</div>
-                                      <div>{agent.profile.name}</div>
-                                      <div className="kv__k">group 群体</div>
-                                      <div>{agent.profile.group}</div>
-                                      <div className="kv__k">stratum 阶层</div>
-                                      <div>{agent.profile.social.stratum}</div>
-                                      <div className="kv__k">occupation 职业</div>
-                                      <div>{agent.profile.social.occupation}</div>
-                                      <div className="kv__k">education 教育</div>
-                                      <div>{agent.profile.social.education}</div>
-                                      <div className="kv__k">age 年龄</div>
-                                      <div>{agent.profile.social.age}</div>
-                                      <div className="kv__k">location 地点</div>
-                                      <div>{agent.profile.social.location}</div>
-                                      <div className="kv__k">network 社交圈</div>
-                                      <div>{agent.profile.social.networkSize}</div>
-                                      <div className="kv__k">influence 影响力</div>
-                                      <div>{agent.profile.social.influence.toFixed(2)}</div>
-                                      <div className="kv__k">mood 情绪</div>
-                                      <div>{agent.state.mood.toFixed(2)}</div>
-                                      <div className="kv__k">stance 立场</div>
-                                      <div>{agent.state.stance.toFixed(2)}</div>
-                                      <div className="kv__k">resources 资源</div>
-                                      <div>{agent.state.resources}</div>
+                                    {/* Identity 身份信息 */}
+                                    <div className="panel" style={{ background: 'rgba(0,0,0,0.25)', padding: '14px 16px', borderRadius: 8, marginBottom: 12, border: '1px solid rgba(255,255,255,0.08)' }}>
+                                      <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ok)', marginBottom: 12, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                                        📋 Identity 身份信息
+                                      </div>
+                                      <div className="kv" style={{ fontSize: 12, gridTemplateColumns: '150px 1fr', rowGap: '6px' }}>
+                                        <div className="kv__k">username 用户名</div>
+                                        <div>@{agent.profile.identity.username}</div>
+                                        <div className="kv__k">group 群体</div>
+                                        <div>{agent.profile.group}</div>
+                                        <div className="kv__k">age_band 年龄段</div>
+                                        <div>{agent.profile.identity.age_band}</div>
+                                        <div className="kv__k">gender 性别</div>
+                                        <div>{agent.profile.identity.gender}</div>
+                                        <div className="kv__k">profession 职业</div>
+                                        <div>{agent.profile.identity.profession}</div>
+                                        <div className="kv__k">location 地点</div>
+                                        <div>{agent.profile.identity.location.country}, {agent.profile.identity.location.region_city}</div>
+                                        <div className="kv__k">domains 专业领域</div>
+                                        <div>{agent.profile.identity.domain_of_expertise.join(', ')}</div>
+                                      </div>
                                     </div>
 
-                                    <div className="muted" style={{ fontSize: 11, margin: '10px 0 6px' }}>
-                                      认知画像 Cognitive Profile
-                                    </div>
-                                    <div style={{ fontSize: 12, lineHeight: 1.4, marginBottom: 10 }}>
-                                      {agent.profile.cognitive.summary}
+                                    {/* Psychometrics 心理测量 */}
+                                    <div className="panel" style={{ background: 'rgba(0,0,0,0.25)', padding: '14px 16px', borderRadius: 8, marginBottom: 12, border: '1px solid rgba(255,255,255,0.08)' }}>
+                                      <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--warn)', marginBottom: 12, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                                        🧠 Psychometrics 心理测量
+                                      </div>
+                                      <div className="kv" style={{ fontSize: 12, gridTemplateColumns: '150px 1fr', rowGap: '6px' }}>
+                                        <div className="kv__k">Big Five O 开放性</div>
+                                        <div>{agent.profile.psychometrics.personality.big_five.O.toFixed(3)}</div>
+                                        <div className="kv__k">Big Five C 尽责性</div>
+                                        <div>{agent.profile.psychometrics.personality.big_five.C.toFixed(3)}</div>
+                                        <div className="kv__k">Big Five E 外向性</div>
+                                        <div>{agent.profile.psychometrics.personality.big_five.E.toFixed(3)}</div>
+                                        <div className="kv__k">Big Five A 宜人性</div>
+                                        <div>{agent.profile.psychometrics.personality.big_five.A.toFixed(3)}</div>
+                                        <div className="kv__k">Big Five N 神经质</div>
+                                        <div>{agent.profile.psychometrics.personality.big_five.N.toFixed(3)}</div>
+                                        <div className="kv__k">Moral: Care 关怀</div>
+                                        <div>{agent.profile.psychometrics.values.moral_foundations.care.toFixed(3)}</div>
+                                        <div className="kv__k">Moral: Fairness 公平</div>
+                                        <div>{agent.profile.psychometrics.values.moral_foundations.fairness.toFixed(3)}</div>
+                                        <div className="kv__k">Moral: Loyalty 忠诚</div>
+                                        <div>{agent.profile.psychometrics.values.moral_foundations.loyalty.toFixed(3)}</div>
+                                      </div>
                                     </div>
 
-                                    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                                      <span className="pill">{agent.profile.cognitive.archetype}</span>
-                                      {agent.profile.cognitive.biases.slice(0, 3).map(bias => (
-                                        <span key={bias} className="pill pill--warn" style={{ fontSize: 11 }}>{bias}</span>
-                                      ))}
+                                    {/* Social Status 社会地位 */}
+                                    <div className="panel" style={{ background: 'rgba(0,0,0,0.25)', padding: '14px 16px', borderRadius: 8, marginBottom: 12, border: '1px solid rgba(255,255,255,0.08)' }}>
+                                      <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--info)', marginBottom: 12, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                                        👑 Social Status 社会地位
+                                      </div>
+                                      <div className="kv" style={{ fontSize: 12, gridTemplateColumns: '150px 1fr', rowGap: '6px' }}>
+                                        <div className="kv__k">influence_tier 影响力</div>
+                                        <div><span className="pill pill--ok">{agent.profile.social_status.influence_tier}</span></div>
+                                        <div className="kv__k">economic_band 经济</div>
+                                        <div><span className="pill">{agent.profile.social_status.economic_band}</span></div>
+                                        <div className="kv__k">network_size_proxy 网络</div>
+                                        <div>{agent.profile.social_status.social_capital.network_size_proxy}</div>
+                                      </div>
                                     </div>
 
+                                    {/* Behavior Profile 行为画像 */}
+                                    <div className="panel" style={{ background: 'rgba(0,0,0,0.25)', padding: '14px 16px', borderRadius: 8, marginBottom: 12, border: '1px solid rgba(255,255,255,0.08)' }}>
+                                      <div style={{ fontSize: 14, fontWeight: 650, color: '#a855f7', marginBottom: 12, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                                        📊 Behavior Profile 行为画像
+                                      </div>
+                                      <div className="kv" style={{ fontSize: 12, gridTemplateColumns: '150px 1fr', rowGap: '6px' }}>
+                                        <div className="kv__k">posts_per_day 日发帖</div>
+                                        <div>{agent.profile.behavior_profile.posting_cadence.posts_per_day.toFixed(2)}</div>
+                                        <div className="kv__k">diurnal_pattern 时段</div>
+                                        <div>{agent.profile.behavior_profile.posting_cadence.diurnal_pattern.join(', ')}</div>
+                                        <div className="kv__k">civility 文明度</div>
+                                        <div>{agent.profile.behavior_profile.rhetoric_style.civility.toFixed(3)}</div>
+                                        <div className="kv__k">evidence_citation 证据</div>
+                                        <div>{agent.profile.behavior_profile.rhetoric_style.evidence_citation.toFixed(3)}</div>
+                                      </div>
+                                    </div>
+
+                                    {/* Cognitive State 认知状态 */}
+                                    <div className="panel" style={{ background: 'rgba(0,0,0,0.25)', padding: '14px 16px', borderRadius: 8, marginBottom: 12, border: '1px solid rgba(255,255,255,0.08)' }}>
+                                      <div style={{ fontSize: 14, fontWeight: 650, color: '#f97316', marginBottom: 12, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                                        💭 Cognitive State 认知状态
+                                      </div>
+                                      <div className="kv" style={{ fontSize: 12, gridTemplateColumns: '150px 1fr', rowGap: '6px' }}>
+                                        <div className="kv__k">sentiment 情绪</div>
+                                        <div><span className="pill pill--warn">{agent.profile.cognitive_state.core_affect.sentiment}</span></div>
+                                        <div className="kv__k">arousal 唤醒度</div>
+                                        <div>{agent.profile.cognitive_state.core_affect.arousal.toFixed(3)}</div>
+                                        <div className="kv__k">mood 情绪值</div>
+                                        <div>{agent.state.mood.toFixed(2)}</div>
+                                        <div className="kv__k">stance 立场</div>
+                                        <div>{agent.state.stance.toFixed(2)}</div>
+                                        <div className="kv__k">resources 资源</div>
+                                        <div>{agent.state.resources}</div>
+                                      </div>
+                                    </div>
+
+                                    {/* Issue Stances 议题立场 */}
+                                    <div className="panel" style={{ background: 'rgba(0,0,0,0.25)', padding: '14px 16px', borderRadius: 8, marginBottom: 12, border: '1px solid rgba(255,255,255,0.08)' }}>
+                                      <div style={{ fontSize: 14, fontWeight: 650, color: '#ef4444', marginBottom: 12, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                                        🎯 Issue Stances 议题立场
+                                      </div>
+                                      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                                        {agent.profile.cognitive_state.issue_stances.map(stance => (
+                                          <span key={stance.topic} className="pill pill--danger" style={{ fontSize: 11 }}>
+                                            {stance.topic}: {stance.support.toFixed(2)} (c={stance.certainty.toFixed(2)})
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+
+                                    {/* 所属群体 */}
                                     {groupProfile && (
-                                      <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-                                        <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>所属群体 Group Profile</div>
-                                        <div className="row" style={{ gap: 8 }}>
-                                          <span className="pill pill--ok">{groupProfile.label}</span>
-                                          <span className="muted" style={{ fontSize: 11 }}>凝聚力: {groupProfile.cohesion.toFixed(2)}</span>
+                                      <div className="panel" style={{ background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.1) 0%, rgba(168, 85, 247, 0.1) 100%)', padding: '14px 16px', borderRadius: 8, border: '1px solid rgba(99, 102, 241, 0.3)' }}>
+                                        <div style={{ fontSize: 14, fontWeight: 650, color: '#818cf8', marginBottom: 10 }}>
+                                          🏛️ 所属群体 Group Profile
+                                        </div>
+                                        <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                                          <span className="pill pill--ok" style={{ fontSize: 13 }}>{groupProfile.label}</span>
+                                          <span className="muted" style={{ fontSize: 12 }}>凝聚力: {groupProfile.cohesion.toFixed(2)}</span>
+                                          <span className="muted" style={{ fontSize: 12 }}>极化度: {groupProfile.polarization.toFixed(2)}</span>
                                         </div>
                                       </div>
                                     )}
@@ -1577,9 +1703,9 @@ function IntervenePanel() {
   const availableAgents = useMemo(() => {
     return Object.entries(sim.state.agents).map(([id, agent]) => ({
       id: Number(id),
-      name: agent.profile.name,
+      name: agent.profile.identity.username,
       group: agent.profile.group,
-      stratum: agent.profile.social.stratum,
+      influence_tier: agent.profile.social_status.influence_tier,
     }))
   }, [sim.state.agents])
 

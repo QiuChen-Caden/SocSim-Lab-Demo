@@ -1,45 +1,79 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSim } from '../app/SimulationProvider'
-import { clamp } from '../app/util'
 
 type SortMode = 'time' | 'emotion' | 'likes'
 
-// Example posts for demonstration
+// Example posts for demonstration (using real Twitter personas)
 const EXAMPLE_POSTS = [
   {
-    authorName: 'Wei Chen',
-    authorId: 15,
-    content: '最近的政策变化让我感到担忧，希望能够有更多的公开讨论。Recent policy changes concern me; hope for more open discussion.',
-    emotion: -0.72,
-    likes: 24,
+    authorName: 'LeafChronicle',
+    authorId: 1,
+    content: 'Black Lives Matter. Justice for all. #BLM',
+    emotion: 0.8,
+    likes: 45,
   },
   {
-    authorName: 'Li Zhang',
-    authorId: 8,
-    content: '今天看到了社区的互助行动，真的很温暖。感谢所有志愿者！Saw community mutual aid today, truly heartwarming. Thanks to all volunteers!',
-    emotion: 0.85,
-    likes: 156,
+    authorName: 'MikkiChandler',
+    authorId: 2,
+    content: 'MeToo movement matters. Survivors deserve to be heard.',
+    emotion: 0.65,
+    likes: 78,
   },
   {
-    authorName: 'Fang Liu',
-    authorId: 23,
-    content: '信息过载严重，需要更好的内容筛选机制。Information overload is severe; need better content filtering mechanisms.',
-    emotion: -0.45,
+    authorName: 'RuthanneSanch12',
+    authorId: 3,
+    content: 'Time to impeach. This cannot stand. #Resistance',
+    emotion: -0.5,
+    likes: 112,
+  },
+  {
+    authorName: 'ea_fuzz',
+    authorId: 4,
+    content: 'Support our law enforcement. They put their lives on the line.',
+    emotion: -0.3,
     likes: 89,
   },
   {
-    authorName: 'Ming Wang',
-    authorId: 31,
-    content: '参加了线上讨论，发现不同观点之间的交流很有价值。Joined online discussion; cross-viewpoint exchange is valuable.',
-    emotion: 0.34,
+    authorName: 'amygamie',
+    authorId: 5,
+    content: 'Racial justice IS public health. Cannot separate the two.',
+    emotion: 0.7,
+    likes: 156,
+  },
+  {
+    authorName: 'JSunNews',
+    authorId: 6,
+    content: 'Breaking: Community protests continue into second week. Full coverage.',
+    emotion: 0.2,
+    likes: 234,
+  },
+  {
+    authorName: 'SSHobbs',
+    authorId: 11,
+    content: 'This administration must answer. #TheResistance',
+    emotion: -0.6,
     likes: 67,
   },
   {
-    authorName: 'Yun Zhao',
-    authorId: 47,
-    content: '媒体报道的偏见问题需要引起重视，我们需要多元化的信息源。Media bias needs attention; we need diverse information sources.',
-    emotion: -0.58,
-    likes: 112,
+    authorName: 'PPact',
+    authorId: 12,
+    content: 'HIV prevention resources available. Get tested, know your status.',
+    emotion: 0.4,
+    likes: 92,
+  },
+  {
+    authorName: 'RecoveryRat',
+    authorId: 17,
+    content: 'Blue Lives Matter too. Police protect our communities.',
+    emotion: -0.4,
+    likes: 55,
+  },
+  {
+    authorName: 'rbeestweets',
+    authorId: 21,
+    content: 'Back the blue. Support our officers. #BlueLivesMatter',
+    emotion: -0.55,
+    likes: 123,
   },
 ]
 
@@ -50,7 +84,6 @@ export function FeedView() {
 
   // Sync with sim state
   const selected = localSelectedId
-  const selectedAgent = sim.state.agents[selected] ?? null
 
   // Update local state when sim state changes (from other components)
   useEffect(() => {

@@ -1,33 +1,314 @@
-import type { AgentCognitiveProfile, AgentCognitiveTraits, AgentProfile, AgentSocialProfile, GroupProfile, SocialStratum } from './types'
-import { agentGroup, agentName, clamp, hash01 } from './util'
+import type {
+  AgentProfile,
+  GroupProfile,
+  Identity,
+  Psychometrics,
+  SocialStatus,
+  BehaviorProfile,
+  CognitiveState,
+  BigFive,
+  MoralFoundations,
+  IssueStance,
+  CoreAffect,
+  AgeBand,
+  Gender,
+  InfluenceTier,
+  EconomicBand,
+  DiurnalPattern,
+  Sentiment,
+  SocialStratum,
+} from './types'
+import { agentGroup, clamp, hash01 } from './util'
 
-const STRATA: Array<{ key: SocialStratum; label: string; income: [number, number]; influence: [number, number] }> = [
-  { key: 'elite', label: 'Elite 精英', income: [0.82, 1.0], influence: [0.65, 1.0] },
-  { key: 'upper-middle', label: 'Upper-middle 上中产', income: [0.62, 0.88], influence: [0.45, 0.78] },
-  { key: 'middle', label: 'Middle 中产', income: [0.42, 0.7], influence: [0.25, 0.55] },
-  { key: 'working', label: 'Working 工薪', income: [0.22, 0.52], influence: [0.12, 0.35] },
-  { key: 'precarious', label: 'Precarious 边缘', income: [0.08, 0.32], influence: [0.05, 0.22] },
-]
+// ============= Constants =============
 
-function pick<T>(arr: readonly T[], t01: number) {
-  return arr[Math.min(arr.length - 1, Math.max(0, Math.floor(t01 * arr.length)))]
+const AGE_BANDS: AgeBand[] = ['18-24', '25-34', '35-44', '45-54', '55-64', '65+', 'unknown']
+const GENDERS: Gender[] = ['male', 'female', 'unknown']
+const DIURNAL_PATTERNS: DiurnalPattern[] = ['morning', 'afternoon', 'evening', 'night', 'unknown']
+const SENTIMENTS: Sentiment[] = ['angry', 'calm', 'happy', 'sad', 'fearful', 'surprised']
+
+const COUNTRIES = ['United States', 'USA', 'United Kingdom', 'Canada', 'unknown'] as const
+const REGIONS = ['New York', 'California', 'Texas', 'Chicago', 'Louisville, KY', 'Howard County, Maryland', 'unknown'] as const
+
+// Professions by domain
+const PROFESSIONS_BY_DOMAIN: Record<string, string[]> = {
+  'social movements': ['activist', 'social_worker', 'community_organizer', 'social activist'],
+  'racial justice': ['civil_rights_advocate', 'community_organizer', 'social_worker'],
+  'gender equality': ['activist', 'social_worker', 'academia'],
+  'politics': ['political_analyst', 'journalist', 'activist', 'community_organizer'],
+  'social activism': ['activist', 'community_organizer', 'social_worker'],
+  'law enforcement': ['law_enforcement_officer', 'public_safety_officer', 'security'],
+  'public safety': ['law_enforcement_officer', 'public_safety_officer'],
+  'public health': ['public_health_advocate', 'HIV_prevention_specialist', 'health_advocate'],
+  'criminal justice': ['legal_professional', 'law_enforcement_officer', 'social_worker'],
+  'journalism': ['journalist', 'reporter', 'news_analyst'],
+  'academia': ['professor', 'researcher', 'academic'],
+  'business': ['entrepreneur', 'business_owner', 'manager'],
 }
 
-function rand01(seed: number, salt: number) {
+// Domains of expertise
+const DOMAINS_OF_EXPERTISE = [
+  'social movements',
+  'racial justice',
+  'gender equality',
+  'politics',
+  'social activism',
+  'law enforcement',
+  'public safety',
+  'public health',
+  'HIV prevention',
+  'criminal justice',
+  'criminal justice',
+  'journalism',
+  'academia',
+  'business',
+  'social justice',
+  'environment',
+  'social_politics',
+  'community engagement',
+  'education',
+  'life',
+  'community',
+  'social issues',
+  'law enforcement support',
+  'political commentary',
+]
+
+// Topics for issue stances
+const TOPICS = [
+  'BlackLivesMatter',
+  'Black Lives Matter',
+  'MeToo',
+  'Impeach Trump',
+  'ImpeachTrump',
+  'Political Resistance',
+  'TheResistance',
+  'law enforcement and public safety',
+  'law enforcement support',
+  'StandingRock',
+  'politics',
+  'HIV prevention',
+  'BlackWomen',
+  'PrEP',
+  'anti-Trump activism',
+  'political resistance',
+  'BlueLivesMatter',
+  'life',
+  'business',
+  'social justice',
+  'unknown',
+]
+
+// ============= Utility Functions =============
+
+function rand01(seed: number, salt: number): number {
   return hash01(seed * 131 + salt * 17.3)
 }
 
-function lerp(a: number, b: number, t: number) {
+function pick<T>(arr: readonly T[], t01: number): T {
+  return arr[Math.min(arr.length - 1, Math.max(0, Math.floor(t01 * arr.length)))]
+}
+
+function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t
 }
 
-function range01(min: number, max: number, t: number) {
+function range01(min: number, max: number, t: number): number {
   return clamp(lerp(min, max, t), 0, 1)
 }
 
-function stratumFor(seed: number, groupKey: string) {
+// ============= Identity Generation =============
+
+function makeIdentity(seed: number, agentId: number, _group: GroupProfile): Identity {
+  const t1 = rand01(seed + agentId * 7, 1)
+  const t2 = rand01(seed + agentId * 11, 2)
+
+  // Generate username (combination of name and random)
+  const firstName = ['Alex', 'Mikki', 'Ruthanne', 'John', 'Amy', 'JSun', 'Andrea', 'Shoman', 'QueenSadie', 'Louis']
+  const lastNamePart = ['Chronicle', 'Chandler', 'Sanch', 'Fuzz', 'Gamie', 'News', 'Wright', 'BoBina', 'Rat', 'Short']
+  const username = `${pick(firstName, t1)}${pick(lastNamePart, t2)}`
+
+  // Age band
+  const age_band = pick(AGE_BANDS, rand01(seed + agentId * 17, 4))
+
+  // Gender
+  const gender = pick(GENDERS, rand01(seed + agentId * 19, 5))
+
+  // Location
+  const country = pick(COUNTRIES, rand01(seed + agentId * 23, 6))
+  const region_city = pick(REGIONS, rand01(seed + agentId * 29, 7))
+
+  // Domain of expertise (1-3 domains)
+  const domainCount = 1 + Math.floor(rand01(seed + agentId * 31, 8) * 3)
+  const domain_of_expertise: string[] = []
+  for (let i = 0; i < domainCount; i++) {
+    const domain = pick(DOMAINS_OF_EXPERTISE, rand01(seed + agentId * 37 + i * 7, 9 + i))
+    if (!domain_of_expertise.includes(domain)) {
+      domain_of_expertise.push(domain)
+    }
+  }
+
+  // Profession based on domain
+  const primaryDomain = domain_of_expertise[0] || 'community'
+  const professionOptions = PROFESSIONS_BY_DOMAIN[primaryDomain] || ['community_member', 'unknown', 'activist']
+  const profession = pick(professionOptions, rand01(seed + agentId * 41, 10))
+
+  return {
+    username,
+    age_band,
+    gender,
+    location: {
+      country,
+      region_city,
+    },
+    profession,
+    domain_of_expertise,
+  }
+}
+
+// ============= Psychometrics Generation =============
+
+function makeBigFive(seed: number, agentId: number): BigFive {
+  // Base values around 0.5 with variation
+  const base = 0.5
+  const variation = 0.2
+
+  return {
+    O: clamp(base + (rand01(seed + agentId * 3, 101) - 0.5) * variation * 2, 0, 1),
+    C: clamp(base + (rand01(seed + agentId * 5, 103) - 0.5) * variation * 2, 0, 1),
+    E: clamp(base + (rand01(seed + agentId * 7, 107) - 0.5) * variation * 2, 0, 1),
+    A: clamp(base + (rand01(seed + agentId * 11, 109) - 0.5) * variation * 2, 0, 1),
+    N: clamp(base + (rand01(seed + agentId * 13, 113) - 0.5) * variation * 2, 0, 1),
+  }
+}
+
+function makeMoralFoundations(seed: number, agentId: number, group: GroupProfile): MoralFoundations {
+  // Moral foundations vary by group somewhat
+  const base = 0.5
+  const groupBias = group.polarization > 0.5 ? 0.1 : 0
+
+  return {
+    care: clamp(base + (rand01(seed + agentId * 17, 201) - 0.5) * 0.3, 0, 1),
+    fairness: clamp(base + groupBias + (rand01(seed + agentId * 19, 203) - 0.5) * 0.3, 0, 1),
+    loyalty: clamp(base + (rand01(seed + agentId * 23, 207) - 0.5) * 0.3, 0, 1),
+    authority: clamp(base + (rand01(seed + agentId * 29, 211) - 0.5) * 0.3, 0, 1),
+    sanctity: clamp(base + (rand01(seed + agentId * 31, 217) - 0.5) * 0.3, 0, 1),
+  }
+}
+
+function makePsychometrics(seed: number, agentId: number, group: GroupProfile): Psychometrics {
+  return {
+    personality: {
+      big_five: makeBigFive(seed, agentId),
+    },
+    values: {
+      moral_foundations: makeMoralFoundations(seed, agentId, group),
+    },
+  }
+}
+
+// ============= Social Status Generation =============
+
+function makeSocialStatus(seed: number, agentId: number, _group: GroupProfile): SocialStatus {
+  // Influence tier based on network size proxy
+  const networkSizeProxy = Math.floor(rand01(seed + agentId * 41, 307) * 5)
+  let influence_tier: InfluenceTier
+  if (networkSizeProxy >= 4) influence_tier = 'elite'
+  else if (networkSizeProxy >= 1) influence_tier = 'opinion_leader'
+  else influence_tier = 'ordinary_user'
+
+  // Economic band correlates somewhat with influence
+  const economicBandValue = rand01(seed + agentId * 43, 311)
+  let economic_band: EconomicBand
+  if (economicBandValue > 0.66) economic_band = 'high'
+  else if (economicBandValue > 0.33) economic_band = 'medium'
+  else economic_band = 'low'
+
+  return {
+    influence_tier,
+    economic_band,
+    social_capital: {
+      network_size_proxy: networkSizeProxy,
+    },
+  }
+}
+
+// ============= Behavior Profile Generation =============
+
+function makeBehaviorProfile(seed: number, agentId: number): BehaviorProfile {
+  // Posting cadence
+  const postsPerDay = rand01(seed + agentId * 47, 401) * 5
+  const patternCount = 1 + Math.floor(rand01(seed + agentId * 53, 403) * 3)
+  const diurnalPatternSet = new Set<DiurnalPattern>()
+  for (let i = 0; i < patternCount; i++) {
+    diurnalPatternSet.add(pick(DIURNAL_PATTERNS, rand01(seed + agentId * 59 + i * 11, 407 + i)))
+  }
+
+  // Rhetoric style
+  const civility = range01(0.3, 1.0, rand01(seed + agentId * 61, 413))
+  const evidenceCitation = range01(0.3, 0.8, rand01(seed + agentId * 67, 419))
+
+  return {
+    posting_cadence: {
+      posts_per_day: postsPerDay,
+      diurnal_pattern: Array.from(diurnalPatternSet),
+    },
+    rhetoric_style: {
+      civility,
+      evidence_citation: evidenceCitation,
+    },
+  }
+}
+
+// ============= Cognitive State Generation =============
+
+function makeCoreAffect(seed: number, agentId: number): CoreAffect {
+  const sentiment = pick(SENTIMENTS, rand01(seed + agentId * 71, 501))
+  const arousal = rand01(seed + agentId * 73, 503)
+
+  return {
+    sentiment,
+    arousal,
+  }
+}
+
+function makeIssueStances(seed: number, agentId: number, identity: Identity): IssueStance[] {
+  const stances: IssueStance[] = []
+  const stanceCount = 1 + Math.floor(rand01(seed + agentId * 79, 509) * 3)
+
+  // Generate stances based on domains of expertise
+  const availableTopics = TOPICS.filter(t => {
+    // Match topics to domains
+    const domain = identity.domain_of_expertise[0] || ''
+    if (domain.includes('racial') && t.toLowerCase().includes('black')) return true
+    if (domain.includes('politics') && (t.toLowerCase().includes('trump') || t.toLowerCase().includes('political'))) return true
+    if (domain.includes('health') && (t.toLowerCase().includes('hiv') || t.toLowerCase().includes('prep'))) return true
+    if (domain.includes('law') && t.toLowerCase().includes('law')) return true
+    return Math.random() > 0.7
+  })
+
+  for (let i = 0; i < stanceCount && i < availableTopics.length; i++) {
+    const topic = availableTopics[i]
+    const support = clamp((rand01(seed + agentId * 83 + i * 13, 521) * 2 - 1), -1, 1)
+    const certainty = rand01(seed + agentId * 89 + i * 17, 523)
+
+    stances.push({ topic, support, certainty })
+  }
+
+  return stances
+}
+
+function makeCognitiveState(seed: number, agentId: number, identity: Identity): CognitiveState {
+  return {
+    core_affect: makeCoreAffect(seed, agentId),
+    issue_stances: makeIssueStances(seed, agentId, identity),
+  }
+}
+
+// ============= Group Profile Generation =============
+
+function stratumFor(seed: number, groupKey: string): SocialStratum {
   const t = rand01(seed, groupKey.length * 97 + groupKey.charCodeAt(0))
-  // bias different groups slightly; still deterministic
   if (groupKey.endsWith('A')) return t < 0.1 ? 'elite' : t < 0.35 ? 'upper-middle' : t < 0.7 ? 'middle' : t < 0.92 ? 'working' : 'precarious'
   if (groupKey.endsWith('E')) return t < 0.04 ? 'elite' : t < 0.18 ? 'upper-middle' : t < 0.48 ? 'middle' : t < 0.82 ? 'working' : 'precarious'
   return t < 0.06 ? 'elite' : t < 0.26 ? 'upper-middle' : t < 0.6 ? 'middle' : t < 0.88 ? 'working' : 'precarious'
@@ -61,133 +342,806 @@ export function makeGroupProfiles(seed: number): Record<string, GroupProfile> {
   return out
 }
 
-function makeCognitiveTraits(seed: number, agentId: number, group: GroupProfile): AgentCognitiveTraits {
-  const a = rand01(seed + agentId * 3, 11)
-  const b = rand01(seed + agentId * 5, 17)
-  const c = rand01(seed + agentId * 7, 23)
-  const d = rand01(seed + agentId * 11, 29)
-  const e = rand01(seed + agentId * 13, 31)
-
-  // tie to group climate a bit (demo-style)
-  const socialTrust = clamp(0.25 + group.trustClimate * 0.55 + (e - 0.5) * 0.22, 0, 1)
-  const conformity = clamp(0.15 + group.cohesion * 0.6 + (c - 0.5) * 0.28, 0, 1)
-
-  return {
-    analytical: clamp(0.2 + a * 0.8, 0, 1),
-    openness: clamp(0.15 + b * 0.85, 0, 1),
-    conformity,
-    riskTolerance: clamp(0.1 + d * 0.9, 0, 1),
-    socialTrust,
-    empathy: clamp(0.15 + rand01(seed + agentId * 17, 37) * 0.85, 0, 1),
-    attention: clamp(0.15 + rand01(seed + agentId * 19, 43) * 0.85, 0, 1),
-    longTermPlanning: clamp(0.12 + rand01(seed + agentId * 23, 47) * 0.88, 0, 1),
-    mediaLiteracy: clamp(0.12 + rand01(seed + agentId * 29, 53) * 0.88, 0, 1),
-  }
-}
-
-function archetypeOf(t: AgentCognitiveTraits) {
-  if (t.analytical > 0.75 && t.openness > 0.65 && t.conformity < 0.45) return 'Explorer 探索者'
-  if (t.analytical > 0.7 && t.longTermPlanning > 0.7) return 'Planner 规划者'
-  if (t.socialTrust > 0.7 && t.empathy > 0.7) return 'Connector 联结者'
-  if (t.conformity > 0.75 && t.socialTrust > 0.55) return 'Conformist 从众者'
-  if (t.riskTolerance > 0.75 && t.attention < 0.45) return 'Impulsive 冲动者'
-  if (t.mediaLiteracy < 0.35 && t.conformity > 0.6) return 'Echo-prone 回声易感者'
-  return 'Balanced 平衡型'
-}
-
-function biasesOf(t: AgentCognitiveTraits) {
-  const out: string[] = []
-  if (t.conformity > 0.7) out.push('authority/majority bias 权威/从众偏差')
-  if (t.analytical < 0.35) out.push('availability heuristic 可得性启发')
-  if (t.riskTolerance > 0.72) out.push('optimism bias 过度乐观')
-  if (t.socialTrust < 0.35) out.push('hostile attribution 敌意归因')
-  if (t.mediaLiteracy < 0.38) out.push('misinfo susceptibility 信息误导易感')
-  if (t.attention < 0.38) out.push('short attention span 注意力短')
-  return out.slice(0, 4)
-}
-
-function summaryOf(archetype: string, t: AgentCognitiveTraits, group: GroupProfile) {
-  const key = archetype.split(' ')[0]
-  const s1 =
-    key === 'Explorer'
-      ? '偏好新信息与多元观点，愿意尝试新策略'
-      : key === 'Planner'
-        ? '偏好长期收益与可预测性，行动更稳健'
-        : key === 'Connector'
-          ? '强社交动机，善于建立信任与协调'
-          : key === 'Conformist'
-            ? '倾向遵循群体规范，容易被主流叙事影响'
-            : key === 'Impulsive'
-              ? '更激进、更即时反馈导向，受情境影响大'
-              : key === 'Echo-prone'
-                ? '更容易进入信息回声室，需要更强的媒介素养干预'
-                : '认知风格相对均衡'
-
-  const s2 = `（群体环境：${group.label}，凝聚=${group.cohesion.toFixed(2)}，信任=${group.trustClimate.toFixed(2)}）`
-  const s3 = ` traits: A=${t.analytical.toFixed(2)} O=${t.openness.toFixed(2)} C=${t.conformity.toFixed(2)}`
-  return `${s1}${s2}\n${s3}`
-}
-
-function makeSocialProfile(seed: number, agentId: number, group: GroupProfile): AgentSocialProfile {
-  const t = rand01(seed + agentId * 7, 71)
-  const stratum = stratumFor(seed + agentId * 3, group.key)
-  const s = STRATA.find((x) => x.key === stratum) ?? STRATA[2]
-
-  const educationOptions = ['High school 高中', 'Associate 大专', 'Bachelor 本科', 'Master 硕士', 'PhD 博士']
-  const locationOptions = ['City core 城市中心', 'Suburb 郊区', 'Small town 小城', 'Rural 乡村']
-  const occupationByStratum: Record<SocialStratum, string[]> = {
-    elite: ['Founder 创业者', 'Senior Official 高层官员', 'Investor 投资人', 'Professor 教授'],
-    'upper-middle': ['Engineer 工程师', 'Doctor 医生', 'Manager 经理', 'Designer 设计师'],
-    middle: ['Teacher 教师', 'Analyst 分析师', 'Clerk 文员', 'Nurse 护士'],
-    working: ['Operator 操作工', 'Driver 司机', 'Retail 零售', 'Courier 快递员'],
-    precarious: ['Gig worker 零工', 'Unemployed 失业', 'Temp 临时工', 'Student 学生'],
-  }
-
-  const interestsPool = ['sports 运动', 'finance 金融', 'games 游戏', 'news 时政', 'tech 科技', 'music 音乐', 'travel 旅行', 'health 健康', 'family 家庭', 'art 艺术']
-  const interests = [
-    pick(interestsPool, rand01(seed + agentId * 5, 81)),
-    pick(interestsPool, rand01(seed + agentId * 5, 83)),
-    pick(interestsPool, rand01(seed + agentId * 5, 89)),
-  ].filter((v, i, a) => a.indexOf(v) === i)
-
-  const incomeLevel = range01(s.income[0], s.income[1], rand01(seed + agentId * 9, 91))
-  const influence = clamp(range01(s.influence[0], s.influence[1], rand01(seed + agentId * 11, 97)) * (0.75 + group.cohesion * 0.35), 0, 1)
-  const networkSize = Math.floor(30 + incomeLevel * 260 + influence * 280 + t * 60)
-  const age = Math.floor(18 + rand01(seed + agentId * 13, 101) * 45)
-
-  return {
-    stratum,
-    age,
-    occupation: pick(occupationByStratum[stratum], rand01(seed + agentId * 17, 107)),
-    education: pick(educationOptions, rand01(seed + agentId * 19, 109)),
-    incomeLevel,
-    influence,
-    networkSize,
-    location: pick(locationOptions, rand01(seed + agentId * 23, 113)),
-    interests,
-  }
-}
+// ============= Main Profile Generation Function =============
 
 export function makeAgentProfile(seed: number, agentId: number, groups: Record<string, GroupProfile>): AgentProfile {
   const groupKey = agentGroup(agentId)
-  const group = groups[groupKey] ?? { key: groupKey, label: groupKey, dominantStratum: 'middle', cohesion: 0.5, polarization: 0.5, trustClimate: 0.5, normSummary: 'n/a' }
-  const social = makeSocialProfile(seed, agentId, group)
-
-  const traits = makeCognitiveTraits(seed, agentId, group)
-  const archetype = archetypeOf(traits)
-  const cognitive: AgentCognitiveProfile = {
-    archetype,
-    traits,
-    biases: biasesOf(traits),
-    summary: summaryOf(archetype, traits, group),
+  const group = groups[groupKey] ?? {
+    key: groupKey,
+    label: groupKey,
+    dominantStratum: 'middle',
+    cohesion: 0.5,
+    polarization: 0.5,
+    trustClimate: 0.5,
+    normSummary: 'n/a',
   }
+
+  // Generate all components
+  const identity = makeIdentity(seed, agentId, group)
+  const psychometrics = makePsychometrics(seed, agentId, group)
+  const social_status = makeSocialStatus(seed, agentId, group)
+  const behavior_profile = makeBehaviorProfile(seed, agentId)
+  const cognitive_state = makeCognitiveState(seed, agentId, identity)
 
   return {
     id: agentId,
-    name: agentName(agentId),
+    name: identity.username, // Use username from identity
     group: groupKey,
-    social,
-    cognitive,
+    identity,
+    psychometrics,
+    social_status,
+    behavior_profile,
+    cognitive_state,
   }
 }
 
+// ============= Twitter Personas Data (Real Data from JSON) =============
+
+// Raw Twitter personas data extracted from twitter_personas_20260123_222506.json
+const TWITTER_PERSONAS_DATA = {
+  "user_988804598394707968": {
+    username: "LeafChronicle",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "United States", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["social movements", "racial justice"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.727, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 0,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "BlackLivesMatter", support: 1.0, certainty: 0.5 }]
+  },
+  "user_2678618421": {
+    username: "MikkiChandler",
+    age_band: "25-34",
+    gender: "female",
+    location: { country: "USA", region_city: "unknown" },
+    profession: "activist|social_worker|academia",
+    domain_of_expertise: ["social movements", "racial justice", "gender equality"],
+    big_five: { O: 0.5, C: 0.5, E: 0.639, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0001,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [
+      { topic: "MeToo", support: 1.0, certainty: 0.5 },
+      { topic: "BlackLivesMatter", support: 1.0, certainty: 0.5 }
+    ]
+  },
+  "user_1161405967260704768": {
+    username: "RuthanneSanch12",
+    age_band: "25-34",
+    gender: "female",
+    location: { country: "United States", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["politics", "social activism"],
+    big_five: { O: 0.5, C: 0.5, E: 0.67, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 4,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [
+      { topic: "Impeach Trump", support: 1.0, certainty: 1.0 },
+      { topic: "Political Resistance", support: 1.0, certainty: 0.9 }
+    ]
+  },
+  "user_1993384785318916096": {
+    username: "ea_fuzz",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "USA", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["law enforcement", "public safety"],
+    big_five: { O: 0.5, C: 0.609, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.609, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "law enforcement and public safety", support: 0.7, certainty: 0.5 }]
+  },
+  "user_1081299991870795776": {
+    username: "amygamie",
+    age_band: "25-34",
+    gender: "female",
+    location: { country: "United States", region_city: "unknown" },
+    profession: "social activist or community organizer",
+    domain_of_expertise: ["social movements", "racial justice"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "Black Lives Matter", support: 1.0, certainty: 0.5 }]
+  },
+  "user_989622987883253760": {
+    username: "JSunNews",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "United States", region_city: "unknown" },
+    profession: "journalist|social activist",
+    domain_of_expertise: ["social movements", "criminal justice", "racial equality"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.727, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 0,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "Black Lives Matter", support: 1.0, certainty: 1.0 }]
+  },
+  "user_1631200173912211456": {
+    username: "AndreaT2303",
+    age_band: "25-34",
+    gender: "female",
+    location: { country: "USA", region_city: "unknown" },
+    profession: "activist|political_analyst|journalist",
+    domain_of_expertise: ["politics", "social_justice", "environment"],
+    big_five: { O: 0.5, C: 0.5, E: 0.56, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 0,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.025,
+    issue_stances: [
+      { topic: "StandingRock", support: 0.8, certainty: 0.5 },
+      { topic: "BlackLivesMatter", support: 0.8, certainty: 0.5 },
+      { topic: "politics", support: 0.7, certainty: 0.5 }
+    ]
+  },
+  "user_541395242528677888": {
+    username: "ShomanWright",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "United States", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["social movements", "racial justice"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 0,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "Black Lives Matter", support: 1.0, certainty: 1.0 }]
+  },
+  "user_801543963865993224": {
+    username: "blacklivesbot",
+    age_band: "unknown",
+    gender: "unknown",
+    location: { country: "unknown", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["social movements", "racial justice"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 0,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "blacklivesmatter", support: 1.0, certainty: 0.5 }]
+  },
+  "user_924727227534544896": {
+    username: "mikasparkle",
+    age_band: "25-34",
+    gender: "female",
+    location: { country: "United States", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["social issues", "law enforcement support"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 2,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "law enforcement support", support: 1.0, certainty: 0.8 }]
+  },
+  "user_1978226467570941953": {
+    username: "SSHobbs",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "USA", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["politics", "social activism"],
+    big_five: { O: 0.5, C: 0.5, E: 0.647, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 2,
+    posts_per_day: 0.0001,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [
+      { topic: "anti-Trump activism", support: 1.0, certainty: 0.8 },
+      { topic: "political resistance", support: 1.0, certainty: 0.8 }
+    ]
+  },
+  "user_1200083856239611904": {
+    username: "PPact",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "United States", region_city: "unknown" },
+    profession: "public health advocate / HIV prevention specialist",
+    domain_of_expertise: ["public health", "HIV prevention", "community outreach"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [
+      { topic: "HIV prevention", support: 1.0, certainty: 1.0 },
+      { topic: "Black women's health", support: 1.0, certainty: 1.0 }
+    ]
+  },
+  "user_59870241": {
+    username: "Hedytf",
+    age_band: "25-34",
+    gender: "female",
+    location: { country: "unknown", region_city: "unknown" },
+    profession: "health advocate/activist",
+    domain_of_expertise: ["public health", "HIV prevention", "social activism"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [
+      { topic: "BlackWomen", support: 1.0, certainty: 1.0 },
+      { topic: "PrEP", support: 1.0, certainty: 1.0 },
+      { topic: "HIV prevention", support: 1.0, certainty: 1.0 }
+    ]
+  },
+  "user_992253830996754434": {
+    username: "TeresaPauley2",
+    age_band: "25-34",
+    gender: "female",
+    location: { country: "United States", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["politics", "social activism"],
+    big_five: { O: 0.5, C: 0.5, E: 0.67, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 4,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [
+      { topic: "Impeach Trump", support: 1.0, certainty: 1.0 },
+      { topic: "Political Resistance", support: 1.0, certainty: 1.0 }
+    ]
+  },
+  "user_1607858056951382016": {
+    username: "GinaGinaBoBina_",
+    age_band: "unknown",
+    gender: "unknown",
+    location: { country: "unknown", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: [],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 2,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.048,
+    issue_stances: [{ topic: "unknown", support: 0.5, certainty: 0.5 }]
+  },
+  "user_1113553199401709574": {
+    username: "zylon9",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "unknown", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["politics"],
+    big_five: { O: 0.5, C: 0.5, E: 0.61, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.043,
+    issue_stances: [{ topic: "politics", support: 0.522, certainty: 0.5 }]
+  },
+  "user_1348955111423410176": {
+    username: "RecoveryRat",
+    age_band: "25-34",
+    gender: "male",
+    location: { country: "United States", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["law enforcement support", "political commentary"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 0,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [
+      { topic: "law enforcement support", support: 1.0, certainty: 1.0 },
+      { topic: "criminal justice", support: 0.8, certainty: 0.8 }
+    ]
+  },
+  "user_1667627457669627907": {
+    username: "QueenSadie88",
+    age_band: "25-34",
+    gender: "female",
+    location: { country: "United States", region_city: "Chicago" },
+    profession: "unknown",
+    domain_of_expertise: ["law enforcement support", "community awareness"],
+    big_five: { O: 0.5, C: 0.609, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.609, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "law enforcement and public safety", support: 0.8, certainty: 0.5 }]
+  },
+  "user_1154541615559643136": {
+    username: "eenkblot",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "unknown", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["social movements", "social justice"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "BlackLivesMatter", support: 1.0, certainty: 0.5 }]
+  },
+  "user_1854314878980218885": {
+    username: "LouisShortXIV",
+    age_band: "25-34",
+    gender: "male",
+    location: { country: "United States", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["politics", "social activism"],
+    big_five: { O: 0.5, C: 0.5, E: 0.667, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 4,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [
+      { topic: "ImpeachTrump", support: 1.0, certainty: 1.0 },
+      { topic: "TheResistance", support: 1.0, certainty: 1.0 }
+    ]
+  },
+  "user_1896294378013855746": {
+    username: "rbeestweets",
+    age_band: "unknown",
+    gender: "unknown",
+    location: { country: "unknown", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["social_politics"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 0,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "BlueLivesMatter", support: 1.0, certainty: 1.0 }]
+  },
+  "user_839425326316843010": {
+    username: "Heather_11_16",
+    age_band: "25-34",
+    gender: "female",
+    location: { country: "USA", region_city: "unknown" },
+    profession: "activist|social_worker|community_organizer",
+    domain_of_expertise: ["social movements", "racial justice"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "BlackLivesMatter", support: 1.0, certainty: 0.5 }]
+  },
+  "user_917246673385963520": {
+    username: "LouisvilleB2012",
+    age_band: "45-54",
+    gender: "male",
+    location: { country: "United States", region_city: "Louisville, KY" },
+    profession: "unknown",
+    domain_of_expertise: ["life", "community"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "life", support: 0.5, certainty: 0.5 }]
+  },
+  "user_a7383357": {
+    username: "MaizieK",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "USA", region_city: "unknown" },
+    profession: "social activist or community organizer",
+    domain_of_expertise: ["social movements", "racial justice"],
+    big_five: { O: 0.5, C: 0.56, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.56, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 2,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "Black Lives Matter", support: 1.0, certainty: 0.5 }]
+  },
+  "user_1861373017374208000": {
+    username: "MoSheepdog",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "unknown", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["business"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 3,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 0.474,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "business", support: 0.0, certainty: 0.5 }]
+  },
+  "user_1589773747": {
+    username: "AsianSocialNet",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "unknown", region_city: "unknown" },
+    profession: "unknown",
+    domain_of_expertise: ["social movements", "social justice", "education"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 0,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.679,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [
+      { topic: "Black Lives Matter", support: 0.5, certainty: 0.5 },
+      { topic: "social justice", support: 0.5, certainty: 0.5 }
+    ]
+  },
+  "user_837474412232388609": {
+    username: "RaisedbyTexans2",
+    age_band: "35-44",
+    gender: "unknown",
+    location: { country: "United States", region_city: "Texas" },
+    profession: "unknown",
+    domain_of_expertise: ["life"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0001,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "life", support: 0.5, certainty: 0.5 }]
+  },
+  "user_1250818959152164865": {
+    username: "UUColumbia",
+    age_band: "25-34",
+    gender: "unknown",
+    location: { country: "USA", region_city: "Howard County, Maryland" },
+    profession: "community organizer / social activist",
+    domain_of_expertise: ["social movements", "community engagement"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "ordinary_user",
+    economic_band: "unknown",
+    network_size_proxy: 0,
+    posts_per_day: 0.0001,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [{ topic: "Black Lives Matter", support: 1.0, certainty: 0.5 }]
+  },
+  "user_818841277424771072": {
+    username: "Karenrosegt",
+    age_band: "25-34",
+    gender: "female",
+    location: { country: "USA", region_city: "unknown" },
+    profession: "health advocate / public health professional",
+    domain_of_expertise: ["HIV prevention", "Black women's health", "public health advocacy"],
+    big_five: { O: 0.5, C: 0.5, E: 0.5, A: 0.5, N: 0.5 },
+    moral_foundations: { care: 0.5, fairness: 0.5, loyalty: 0.5, authority: 0.5, sanctity: 0.5 },
+    influence_tier: "opinion_leader",
+    economic_band: "unknown",
+    network_size_proxy: 1,
+    posts_per_day: 0.0,
+    diurnal_pattern: ["evening"],
+    civility: 1.0,
+    evidence_citation: 0.5,
+    sentiment: "angry",
+    arousal: 0.0,
+    issue_stances: [
+      { topic: "BlackWomen", support: 1.0, certainty: 1.0 },
+      { topic: "PrEP", support: 1.0, certainty: 1.0 },
+      { topic: "HIV", support: 1.0, certainty: 1.0 }
+    ]
+  }
+}
+
+// User ID to numeric ID mapping
+const TWITTER_USER_IDS: Record<string, number> = {
+  "user_988804598394707968": 1,
+  "user_2678618421": 2,
+  "user_1161405967260704768": 3,
+  "user_1993384785318916096": 4,
+  "user_1081299991870795776": 5,
+  "user_989622987883253760": 6,
+  "user_1631200173912211456": 7,
+  "user_541395242528677888": 8,
+  "user_801543963865993224": 9,
+  "user_924727227534544896": 10,
+  "user_1978226467570941953": 11,
+  "user_1200083856239611904": 12,
+  "user_59870241": 13,
+  "user_992253830996754434": 14,
+  "user_1607858056951382016": 15,
+  "user_1113553199401709574": 16,
+  "user_1348955111423410176": 17,
+  "user_1667627457669627907": 18,
+  "user_1154541615559643136": 19,
+  "user_1854314878980218885": 20,
+  "user_1896294378013855746": 21,
+  "user_839425326316843010": 22,
+  "user_917246673385963520": 23,
+  "user_a7383357": 24,
+  "user_1861373017374208000": 25,
+  "user_1589773747": 26,
+  "user_837474412232388609": 27,
+  "user_1250818959152164865": 28,
+  "user_818841277424771072": 29,
+  "user_043621c5": 30,
+}
+
+// Reverse mapping: numeric ID to user key
+const NUMERIC_TO_USER_KEY: Record<number, string> = {}
+for (const [userKey, numericId] of Object.entries(TWITTER_USER_IDS)) {
+  NUMERIC_TO_USER_KEY[numericId] = userKey
+}
+
+// ============= Twitter Persona to AgentProfile Conversion =============
+
+/**
+ * Convert Twitter persona data to AgentProfile format
+ */
+export function twitterPersonaToAgentProfile(
+  numericId: number,
+  groupKey: string
+): AgentProfile {
+  const userKey = NUMERIC_TO_USER_KEY[numericId]
+  if (!userKey || !TWITTER_PERSONAS_DATA[userKey as keyof typeof TWITTER_PERSONAS_DATA]) {
+    // Fallback to generated profile if Twitter data not found
+    return makeAgentProfile(20260121, numericId, makeGroupProfiles(20260121))
+  }
+
+  const data = TWITTER_PERSONAS_DATA[userKey as keyof typeof TWITTER_PERSONAS_DATA]
+
+  // Validate and convert age_band
+  const validAgeBands: AgeBand[] = ['18-24', '25-34', '35-44', '45-54', '55-64', '65+', 'unknown']
+  const age_band: AgeBand = validAgeBands.includes(data.age_band as AgeBand) ? (data.age_band as AgeBand) : 'unknown'
+
+  // Validate and convert gender
+  const validGenders: Gender[] = ['male', 'female', 'unknown']
+  const gender: Gender = validGenders.includes(data.gender as Gender) ? (data.gender as Gender) : 'unknown'
+
+  // Validate and convert sentiment
+  const validSentiments: Sentiment[] = ['angry', 'calm', 'happy', 'sad', 'fearful', 'surprised']
+  const sentiment: Sentiment = validSentiments.includes(data.sentiment as Sentiment) ? (data.sentiment as Sentiment) : 'calm'
+
+  // Validate and convert influence_tier
+  const validInfluenceTiers: InfluenceTier[] = ['ordinary_user', 'opinion_leader', 'elite']
+  const influence_tier: InfluenceTier = validInfluenceTiers.includes(data.influence_tier as InfluenceTier) ? (data.influence_tier as InfluenceTier) : 'ordinary_user'
+
+  // Validate and convert economic_band
+  const validEconomicBands: EconomicBand[] = ['low', 'medium', 'high', 'unknown']
+  const economic_band: EconomicBand = validEconomicBands.includes(data.economic_band as EconomicBand) ? (data.economic_band as EconomicBand) : 'unknown'
+
+  // Validate and convert diurnal_pattern
+  const validDiurnalPatterns: DiurnalPattern[] = ['morning', 'afternoon', 'evening', 'night', 'unknown']
+  const diurnal_pattern: DiurnalPattern[] = data.diurnal_pattern.filter((p: string) => validDiurnalPatterns.includes(p as DiurnalPattern)) as DiurnalPattern[]
+
+  return {
+    id: numericId,
+    name: data.username,
+    group: groupKey,
+    identity: {
+      username: data.username,
+      age_band,
+      gender,
+      location: {
+        country: data.location.country,
+        region_city: data.location.region_city,
+      },
+      profession: data.profession,
+      domain_of_expertise: data.domain_of_expertise,
+    },
+    psychometrics: {
+      personality: {
+        big_five: data.big_five,
+      },
+      values: {
+        moral_foundations: data.moral_foundations,
+      },
+    },
+    social_status: {
+      influence_tier,
+      economic_band,
+      social_capital: {
+        network_size_proxy: data.network_size_proxy,
+      },
+    },
+    behavior_profile: {
+      posting_cadence: {
+        posts_per_day: data.posts_per_day,
+        diurnal_pattern: diurnal_pattern.length > 0 ? diurnal_pattern : ['evening'],
+      },
+      rhetoric_style: {
+        civility: Math.max(0, Math.min(1, data.civility)),
+        evidence_citation: Math.max(0, Math.min(1, data.evidence_citation)),
+      },
+    },
+    cognitive_state: {
+      core_affect: {
+        sentiment,
+        arousal: Math.max(0, Math.min(1, data.arousal)),
+      },
+      issue_stances: data.issue_stances.map((s: { topic: string; support: number; certainty: number }) => ({
+        topic: s.topic,
+        support: Math.max(-1, Math.min(1, s.support)),
+        certainty: Math.max(0, Math.min(1, s.certainty)),
+      })),
+    },
+  }
+}
+
+/**
+ * Get all Twitter persona numeric IDs (1-30)
+ */
+export function getTwitterPersonaIds(): number[] {
+  return Object.values(TWITTER_USER_IDS).sort((a, b) => a - b)
+}
+
+/**
+ * Get the count of Twitter personas
+ */
+export function getTwitterPersonaCount(): number {
+  return Object.keys(TWITTER_PERSONAS_DATA).length
+}

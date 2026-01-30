@@ -237,32 +237,34 @@ export function WorldView() {
                   </div>
                 </div>
                 <div className="panel__bd" style={{ paddingTop: 0 }}>
-                  <div className="kv" style={{ marginBottom: 0 }}>
-                <div className="kv__k">name</div>
-                <div>{agent.profile.name}</div>
-                <div className="kv__k">group</div>
+                  <div className="kv" style={{ marginBottom: 0, gridTemplateColumns: '160px 1fr', rowGap: '6px' }}>
+                <div className="kv__k">username 用户名</div>
+                <div>@{agent.profile.identity.username}</div>
+                <div className="kv__k">group 群体</div>
                 <div>{agent.profile.group}</div>
-                <div className="kv__k">stratum</div>
-                <div>{agent.profile.social.stratum}</div>
-                <div className="kv__k">occupation</div>
-                <div>{agent.profile.social.occupation}</div>
-                <div className="kv__k">education</div>
-                <div>{agent.profile.social.education}</div>
-                <div className="kv__k">age</div>
-                <div>{agent.profile.social.age}</div>
-                <div className="kv__k">location</div>
-                <div>{agent.profile.social.location}</div>
-                <div className="kv__k">network</div>
-                <div>{agent.profile.social.networkSize}</div>
-                <div className="kv__k">influence</div>
-                <div>{agent.profile.social.influence.toFixed(2)}</div>
-                <div className="kv__k">mood</div>
+                <div className="kv__k">age_band 年龄段</div>
+                <div>{agent.profile.identity.age_band}</div>
+                <div className="kv__k">gender 性别</div>
+                <div>{agent.profile.identity.gender}</div>
+                <div className="kv__k">profession 职业</div>
+                <div>{agent.profile.identity.profession}</div>
+                <div className="kv__k">location 地点</div>
+                <div>{agent.profile.identity.location.country}, {agent.profile.identity.location.region_city}</div>
+                <div className="kv__k">domains 专业领域</div>
+                <div>{agent.profile.identity.domain_of_expertise.join(', ')}</div>
+                <div className="kv__k">influence_tier 影响力</div>
+                <div><span className="pill pill--ok">{agent.profile.social_status.influence_tier}</span></div>
+                <div className="kv__k">economic_band 经济水平</div>
+                <div>{agent.profile.social_status.economic_band}</div>
+                <div className="kv__k">network_proxy 网络规模</div>
+                <div>{agent.profile.social_status.social_capital.network_size_proxy}</div>
+                <div className="kv__k">mood 情绪值</div>
                 <div>{agent.state.mood.toFixed(2)}</div>
-                <div className="kv__k">stance</div>
+                <div className="kv__k">stance 立场</div>
                 <div>{agent.state.stance.toFixed(2)}</div>
-                <div className="kv__k">resources</div>
+                <div className="kv__k">resources 资源</div>
                 <div>{agent.state.resources}</div>
-                <div className="kv__k">last action</div>
+                <div className="kv__k">last action 最近行动</div>
                 <div>{agent.state.lastAction}</div>
               </div>
                 </div>
@@ -270,42 +272,44 @@ export function WorldView() {
 
               <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)' }}>
                 <div className="panel__hd">
-                  <div className="panel__title">Cognitive Profile 认知画像</div>
-                  <span className="pill">{agent.profile.cognitive.archetype}</span>
+                  <div className="panel__title">Psychometrics 心理测量</div>
                 </div>
                 <div className="panel__bd">
                   <div className="muted" style={{ marginBottom: 8 }}>
-                    Summary 摘要
-                  </div>
-                  <div style={{ whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.35 }}>{agent.profile.cognitive.summary}</div>
-
-                  {agent.profile.cognitive.biases.length > 0 && (
-                    <>
-                      <div className="muted" style={{ margin: '10px 0 6px' }}>
-                        Biases 偏差（mock）
-                      </div>
-                      {agent.profile.cognitive.biases.map((b) => (
-                        <div key={b} className="logline logline--info" style={{ marginBottom: 6 }}>
-                          {b}
-                        </div>
-                      ))}
-                    </>
-                  )}
-
-                  <div className="muted" style={{ margin: '10px 0 6px' }}>
-                    Traits 维度（0..1）
+                    Big Five Personality 大五人格（0..1）
                   </div>
                   {(
                     [
-                      ['analytical 分析性', agent.profile.cognitive.traits.analytical],
-                      ['openness 开放性', agent.profile.cognitive.traits.openness],
-                      ['conformity 从众性', agent.profile.cognitive.traits.conformity],
-                      ['risk 风险容忍', agent.profile.cognitive.traits.riskTolerance],
-                      ['trust 社会信任', agent.profile.cognitive.traits.socialTrust],
-                      ['empathy 同理心', agent.profile.cognitive.traits.empathy],
-                      ['attention 注意力', agent.profile.cognitive.traits.attention],
-                      ['planning 长期规划', agent.profile.cognitive.traits.longTermPlanning],
-                      ['media literacy 媒介素养', agent.profile.cognitive.traits.mediaLiteracy],
+                      ['Openness (O) 开放性', agent.profile.psychometrics.personality.big_five.O],
+                      ['Conscientiousness (C) 尽责性', agent.profile.psychometrics.personality.big_five.C],
+                      ['Extraversion (E) 外向性', agent.profile.psychometrics.personality.big_five.E],
+                      ['Agreeableness (A) 宜人性', agent.profile.psychometrics.personality.big_five.A],
+                      ['Neuroticism (N) 神经质', agent.profile.psychometrics.personality.big_five.N],
+                    ] as const
+                  ).map(([k, v]) => (
+                    <div key={k} style={{ display: 'grid', gridTemplateColumns: '180px 1fr 38px', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {k}
+                      </div>
+                      <div className="bar">
+                        <div style={{ width: `${Math.round(clamp(v, 0, 1) * 100)}%` }} />
+                      </div>
+                      <div className="muted" style={{ fontSize: 12, textAlign: 'right' }}>
+                        {v.toFixed(2)}
+                      </div>
+                    </div>
+                  ))}
+
+                  <div className="muted" style={{ margin: '15px 0 8px' }}>
+                    Moral Foundations 道德基础（0..1）
+                  </div>
+                  {(
+                    [
+                      ['Care 关怀', agent.profile.psychometrics.values.moral_foundations.care],
+                      ['Fairness 公平', agent.profile.psychometrics.values.moral_foundations.fairness],
+                      ['Loyalty 忠诚', agent.profile.psychometrics.values.moral_foundations.loyalty],
+                      ['Authority 权威', agent.profile.psychometrics.values.moral_foundations.authority],
+                      ['Sanctity 神圣', agent.profile.psychometrics.values.moral_foundations.sanctity],
                     ] as const
                   ).map(([k, v]) => (
                     <div key={k} style={{ display: 'grid', gridTemplateColumns: '140px 1fr 38px', gap: 8, alignItems: 'center', marginBottom: 6 }}>
@@ -320,6 +324,50 @@ export function WorldView() {
                       </div>
                     </div>
                   ))}
+                </div>
+              </div>
+
+              <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)' }}>
+                <div className="panel__hd">
+                  <div className="panel__title">Cognitive State 认知状态</div>
+                  <span className="pill pill--warn">{agent.profile.cognitive_state.core_affect.sentiment}</span>
+                </div>
+                <div className="panel__bd">
+                  <div className="kv" style={{ gridTemplateColumns: '140px 1fr', marginBottom: 10 }}>
+                    <div className="kv__k">arousal 唤醒度</div>
+                    <div>{agent.profile.cognitive_state.core_affect.arousal.toFixed(3)}</div>
+                  </div>
+
+                  {agent.profile.cognitive_state.issue_stances.length > 0 && (
+                    <>
+                      <div className="muted" style={{ margin: '10px 0 6px' }}>
+                        Issue Stances 议题立场
+                      </div>
+                      {agent.profile.cognitive_state.issue_stances.map((stance, i) => (
+                        <div key={i} className="logline logline--info" style={{ marginBottom: 6 }}>
+                          {stance.topic}: support={stance.support.toFixed(2)}, certainty={stance.certainty.toFixed(2)}
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="panel panel--nested" style={{ marginBottom: 'var(--space-md)' }}>
+                <div className="panel__hd">
+                  <div className="panel__title">Behavior Profile 行为画像</div>
+                </div>
+                <div className="panel__bd">
+                  <div className="kv" style={{ gridTemplateColumns: '140px 1fr', marginBottom: 10 }}>
+                    <div className="kv__k">posts_per_day 日发帖</div>
+                    <div>{agent.profile.behavior_profile.posting_cadence.posts_per_day.toFixed(2)}</div>
+                    <div className="kv__k">diurnal_pattern 时段</div>
+                    <div>{agent.profile.behavior_profile.posting_cadence.diurnal_pattern.join(', ')}</div>
+                    <div className="kv__k">civility 文明度</div>
+                    <div>{agent.profile.behavior_profile.rhetoric_style.civility.toFixed(3)}</div>
+                    <div className="kv__k">evidence_citation 证据</div>
+                    <div>{agent.profile.behavior_profile.rhetoric_style.evidence_citation.toFixed(3)}</div>
+                  </div>
                 </div>
               </div>
 
